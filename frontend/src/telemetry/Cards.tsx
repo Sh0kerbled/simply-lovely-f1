@@ -5,7 +5,6 @@ import type { Demo } from './model'
 import type { telT } from './strings'
 
 type L = (typeof telT)['ru']
-const A = '#00D7B6', B = '#4781D7' // ANT / VER
 const tick: CSSProperties = { position: 'absolute', fontSize: 11, color: 'var(--text3)' }
 const nss = { vectorEffect: 'non-scaling-stroke' } as const
 
@@ -19,15 +18,17 @@ function Cursor({ hk, N, h = 300 }: { hk: number | null; N: number; h?: number }
 
 export function reading(id: CardType, D: Demo, hk: number | null, L: L) {
   if (hk == null) return ''
-  if (id === 'speed') return `ANT ${Math.round(D.kA[hk])} · VER ${Math.round(D.kB[hk])} ${L.kmh}`
-  if (id === 'inputs') return `ANT ${D.TA[hk]}% · VER ${D.TB[hk]}%`
-  if (id === 'gear') return `ANT ${D.GA[hk]} · VER ${D.GB[hk]}`
+  const [a, b] = [D.pa.code, D.pb.code]
+  if (id === 'speed') return `${a} ${Math.round(D.kA[hk])} · ${b} ${Math.round(D.kB[hk])} ${L.kmh}`
+  if (id === 'inputs') return `${a} ${D.TA[hk]}% · ${b} ${D.TB[hk]}%`
+  if (id === 'gear') return `${a} ${D.GA[hk]} · ${b} ${D.GB[hk]}`
   if (id === 'delta') { const v = D.delta[hk]; return (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(3) + ' s' }
   return ''
 }
 
 export function CardBody({ id, D, hk, L }: { id: CardType; D: Demo; hk: number | null; L: L }) {
   const svg = { width: '100%', height: '100%' } as const
+  const A = D.pa.color, B = D.pb.color
   switch (id) {
     case 'speed':
       return (
@@ -38,7 +39,7 @@ export function CardBody({ id, D, hk, L }: { id: CardType; D: Demo; hk: number |
             <path d={D.spB} fill="none" stroke={B} strokeWidth="1.8" strokeDasharray="6 4" {...nss} />
             <Cursor hk={hk} N={D.N} />
           </svg>
-          <span style={{ ...tick, left: -30, top: -6 }}>340</span><span style={{ ...tick, left: -30, bottom: -6 }}>60</span>
+          <span style={{ ...tick, left: -30, top: -6 }}>{D.vTop}</span><span style={{ ...tick, left: -30, bottom: -6 }}>{D.vBot}</span>
           {D.turns.map((t) => <span key={t.l} style={{ ...tick, bottom: -20, left: t.x, transform: 'translateX(-50%)', color: 'var(--text3)' }}>{t.l}</span>)}
         </div>
       )
@@ -54,7 +55,7 @@ export function CardBody({ id, D, hk, L }: { id: CardType; D: Demo; hk: number |
           </svg>
           <span style={{ ...tick, left: -54, top: 0 }}>{L.thr}</span>
           <span style={{ ...tick, left: -54, top: '48%' }}>{L.brk}</span>
-          <span style={{ ...tick, left: -54, top: '58%' }}>ANT</span><span style={{ ...tick, left: -54, top: '75%' }}>VER</span>
+          <span style={{ ...tick, left: -54, top: '58%' }}>{D.pa.code}</span><span style={{ ...tick, left: -54, top: '75%' }}>{D.pb.code}</span>
         </div>
       )
     case 'gear':
@@ -79,7 +80,7 @@ export function CardBody({ id, D, hk, L }: { id: CardType; D: Demo; hk: number |
             <Cursor hk={hk} N={D.N} h={200} />
           </svg>
           <span style={{ ...tick, left: -46, top: 0 }}>+{D.dlMax}</span><span style={{ ...tick, left: -46, top: 'calc(50% - 7px)' }}>0.000</span><span style={{ ...tick, left: -46, bottom: 0 }}>−{D.dlMax}</span>
-          <span style={{ position: 'absolute', right: 0, top: 0, fontSize: 12, color: 'var(--text3)' }}>{L.ahead}</span>
+          <span style={{ position: 'absolute', right: 0, top: 0, fontSize: 12, color: 'var(--text3)' }}>↑ {D.pa.code} {L.ahead}</span>
         </div>
       )
     case 'map': {
@@ -94,8 +95,8 @@ export function CardBody({ id, D, hk, L }: { id: CardType; D: Demo; hk: number |
             {p && <circle cx={p[0]} cy={p[1]} r="12" fill="#F2F2F0" fillOpacity=".7" stroke="#0F1012" strokeWidth="4" />}
           </svg>
           <div style={{ position: 'absolute', left: 0, right: 0, bottom: -26, display: 'flex', gap: 18, fontSize: 12, color: 'var(--text3)' }}>
-            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ width: 14, height: 4, background: A }} />ANT {D.domAn}</span>
-            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ width: 14, height: 4, background: `repeating-linear-gradient(90deg,${B} 0 5px,#0F1012 5px 7px)` }} />VER {D.domBn}</span>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ width: 14, height: 4, background: A }} />{D.pa.code} {D.domAn}</span>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ width: 14, height: 4, background: `repeating-linear-gradient(90deg,${B} 0 5px,#0F1012 5px 7px)` }} />{D.pb.code} {D.domBn}</span>
             <span style={{ marginLeft: 'auto' }}>{L.minis}</span>
           </div>
         </div>
@@ -132,7 +133,7 @@ export function CardBody({ id, D, hk, L }: { id: CardType; D: Demo; hk: number |
             <path d={D.pits} stroke="#8E8E8A" strokeWidth="1" strokeDasharray="2 3" {...nss} />
           </svg>
           <span style={{ ...tick, left: -42, top: -6 }}>{D.lpTop}</span><span style={{ ...tick, left: -42, bottom: -6 }}>{D.lpBot}</span>
-          <span style={{ ...tick, left: 0, bottom: -20, color: 'var(--text3)' }}>{L.lapN} 1</span><span style={{ ...tick, right: 0, bottom: -20, color: 'var(--text3)' }}>57</span>
+          <span style={{ ...tick, left: 0, bottom: -20, color: 'var(--text3)' }}>{L.lapN} 1</span><span style={{ ...tick, right: 0, bottom: -20, color: 'var(--text3)' }}>{D.nLaps}</span>
           <span style={{ ...tick, left: '50%', bottom: -20, transform: 'translateX(-50%)', color: 'var(--text3)' }}>{L.pit}</span>
         </div>
       )
@@ -147,7 +148,7 @@ export function CardBody({ id, D, hk, L }: { id: CardType; D: Demo; hk: number |
               </div>
             </div>
           ))}
-          <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: 52, fontSize: 11, color: 'var(--text3)' }}><span>{L.lapN} 1</span><span>57</span></div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: 52, fontSize: 11, color: 'var(--text3)' }}><span>{L.lapN} 1</span><span>{D.nLaps}</span></div>
         </div>
       )
     case 'kpi': {
@@ -162,7 +163,7 @@ export function CardBody({ id, D, hk, L }: { id: CardType; D: Demo; hk: number |
             <div key={l} style={{ padding: '10px 20px', borderLeft: '1px solid #18181B' }}>
               <div style={{ fontSize: 12, color: 'var(--text3)' }}>{l}</div>
               <div className="w" style={{ marginTop: 6, fontWeight: 600, fontSize: 24, lineHeight: 1.1, letterSpacing: '-.02em' }}>{a}</div>
-              <div style={{ fontSize: 12, color: 'var(--text3)' }}>VER {b}</div>
+              <div style={{ fontSize: 12, color: 'var(--text3)' }}>{D.pb.code} {b}</div>
             </div>
           ))}
         </div>

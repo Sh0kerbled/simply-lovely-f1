@@ -25,3 +25,16 @@ export function useReducedMotion() {
 }
 
 export const p2 = (n: number) => String(n).padStart(2, '0')
+
+/** Запрос при монтировании и при смене deps. Устаревший ответ (пользователь уже выбрал другое) отбрасывается. */
+export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
+  const [state, set] = useState<{ data: T | null; error: boolean; loading: boolean }>({ data: null, error: false, loading: true })
+  useEffect(() => {
+    let live = true
+    set({ data: null, error: false, loading: true })
+    fn().then((data) => live && set({ data, error: false, loading: false }), () => live && set({ data: null, error: true, loading: false }))
+    return () => { live = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps)
+  return state
+}

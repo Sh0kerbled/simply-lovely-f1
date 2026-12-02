@@ -49,6 +49,29 @@ export const api = {
     send<null>('/api/track/', 'POST', data).catch(() => null), // аналитика не должна ломать сайт
 }
 
+/* ---------- данные F1 (публичные, только чтение) ---------- */
+export interface F1Driver { abbr: string; number: number | null; name: string; team: string; color: string }
+export interface F1CalSession { id: number; kind: string; label: string; starts_at: string | null; telemetry: boolean; loaded: boolean }
+export interface F1Event { round: number; name: string; country: string; location: string; format: string; date: string; sessions: F1CalSession[]; winner: F1Driver | null }
+export interface F1Result extends F1Driver { position: number | null; grid: number | null; status: string; points: number; laps: number | null; time_ms: number | null; q: (number | null)[] }
+export interface F1SessionData extends Omit<F1CalSession, 'loaded'> {
+  event: { year: number; round: number; name: string; country: string; location: string; date: string }
+  results: F1Result[]
+}
+export interface F1Lap { n: number; t: number | null; s: (number | null)[]; compound: string; stint: number | null; tyre_life: number | null; pit_in: boolean; pit_out: boolean; best: boolean; ok: boolean; telemetry: boolean }
+/** Телеметрия круга: массивы одинаковой длины (d — метры, t — мс от начала круга, x/y — 1/10 м). */
+export interface F1Block { d: number[]; t: number[]; v: number[]; th: number[]; br: number[]; g: number[]; rpm: number[]; drs: number[]; x?: number[]; y?: number[] }
+export interface F1LapTelemetry { lap: { n: number; t: number | null; s: (number | null)[] }; data: F1Block }
+
+export const f1 = {
+  years: () => request<{ years: number[]; loaded: number[]; telemetry: number[] }>('/api/f1/years/'),
+  calendar: (year?: number) => request<{ year: number | null; events: F1Event[] }>('/api/f1/calendar/' + (year ? '?year=' + year : '')),
+  session: (id: number) => request<F1SessionData>(`/api/f1/sessions/${id}/`),
+  laps: (id: number, driver: string) => request<{ laps: F1Lap[] }>(`/api/f1/sessions/${id}/laps/?driver=${encodeURIComponent(driver)}`),
+  telemetry: (id: number, driver: string, lap?: number) =>
+    request<F1LapTelemetry>(`/api/f1/sessions/${id}/telemetry/?driver=${encodeURIComponent(driver)}${lap ? '&lap=' + lap : ''}`),
+}
+
 /* ---------- админка ---------- */
 export type OrderStatus = 'created' | 'processing' | 'shipped' | 'delivered' | 'cancelled'
 export interface Me { staff: boolean; name?: string; email?: string; superuser?: boolean }

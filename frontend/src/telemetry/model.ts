@@ -1,8 +1,11 @@
-/* ДЕМО-данные для доски телеметрии: модель круга на условной трассе (не реальная сессия).
-   Когда появится API (M2), карточки получат те же поля из FastF1: Distance, Speed, Throttle, Brake, nGear, X/Y. */
+/* Данные для доски телеметрии. makeDemo — модель круга на условной трассе (показывается, пока в базе нет загруженных сессий);
+   настоящие данные из API собирает real.ts. Обе ветки сходятся в compose(): из массивов по точкам и кругам делает пути для SVG. */
+
+export interface Pilot { code: string; color: string; team: string }
 
 export interface Demo {
   N: number
+  pa: Pilot; pb: Pilot; nLaps: number; vTop: number; vBot: number // подписи пилотов, число кругов гонки, шкала скорости
   S: [number, number][] // точки трассы (для карты и курсора)
   kA: number[]; kB: number[]; TA: number[]; TB: number[]; GA: number[]; GB: number[]; delta: number[]
   spA: string; spB: string; thA: string; thB: string; brA: string; brB: string; grA: string; grB: string
@@ -43,6 +46,80 @@ export function trackPoints(N: number): [number, number][] {
   return S
 }
 
+/** Всё, что нужно доске: N точек по дистанции круга и по одному значению на круг гонки. Скорости — в м/с. */
+export interface Inputs {
+  N: number; S: [number, number][]; pa: Pilot; pb: Pilot
+  VA: number[]; VB: number[]; tA: number[]; tB: number[] // tX[k] — секунды от старта круга до точки k (длина N+1)
+  TA: number[]; TB: number[]; BA: number[]; BB: number[]; GA: number[]; GB: number[]
+  lapT: [number, number]; secs: [number[], number[]] // время лучшего круга и его сектора, секунды
+  race: { nLaps: number; a: (number | null)[]; b: (number | null)[]; pits: [number[], number[]]; stints: [Stint[], Stint[]] }
+}
+export interface Stint { compound: string; laps: number }
+
+const tyre = (c: string) => (c === 'S' ? '#E10600' : c === 'M' ? '#F5C518' : c === 'I' ? '#43B02A' : c === 'W' ? '#1E8CFF' : '#E8E8E4')
+
+export function compose(i: Inputs): Demo {
+  const { N, S, VA, VB, tA, tB, TA, TB, BA, BB, GA, GB, race } = i
+  const vTop = 340, vBot = 60
+  const X = (k: number) => ((k * 1000) / (N - 1)).toFixed(1)
+  const line = (f: (k: number) => number) => { let s = ''; for (let k = 0; k < N; k++) s += (k ? 'L' : 'M') + X(k) + ' ' + f(k).toFixed(1); return s }
+  const kA = VA.map((v) => v * 3.6), kB = VB.map((v) => v * 3.6)
+  const sp = (k: number[]) => (j: number) => 300 - ((Math.max(vBot, Math.min(vTop, k[j])) - vBot) / (vTop - vBot)) * 300
+  const rects = (B: number[], y0: number, y1: number) => { let s = ''; for (let k = 0; k < N; k++) if (B[k]) s += 'M' + X(k) + ' ' + y0 + 'H' + X(k + 1) + 'V' + y1 + 'H' + X(k) + 'Z'; return s || 'M0 0' }
+  const delta: number[] = []
+  for (let k = 0; k < N; k++) delta.push(tB[k] - tA[k])
+  const dm = Math.max(0.05, Math.max(...delta.map(Math.abs))) * 1.15
+  const dl = line((k) => 100 - (delta[k] / dm) * 90)
+  const corners: number[] = []
+  const vmax = Math.max(...kA)
+  for (let k = 0; k < N; k++) {
+    const a = VA[(k - 1 + N) % N], b = VA[(k + 1) % N]
+    if (VA[k] < a && VA[k] <= b && kA[k] < Math.min(250, vmax * 0.75) && !corners.some((c) => Math.abs(c - k) < 10)) corners.push(k)
+  }
+  const seg = (a: number, b: number) => { let s = ''; for (let k = a; k <= b; k++) { const p = S[k % N]; s += (k === a ? 'M' : 'L') + p[0].toFixed(1) + ' ' + p[1].toFixed(1) } return s }
+  let domA = '', domB = '', nA = 0, nB = 0
+  const M = 25
+  for (let m = 0; m < M; m++) {
+    const a = Math.floor((m * N) / M), b = Math.floor(((m + 1) * N) / M)
+    if (tA[b] - tA[a] <= tB[b] - tB[a]) { domA += seg(a, b); nA++ } else { domB += seg(a, b); nB++ }
+  }
+  const [secA, secB] = i.secs
+  const purple = '#B36BFF', plain = '#D6D6D2'
+  const secRow = (p: Pilot, me: number[], ot: number[], lapMe: number, lapOt: number) => ({
+    n: p.code, c: p.color, s: me.map((x) => (x > 0 ? x.toFixed(3) : '—')), cs: me.map((x, j) => (x > 0 && x <= ot[j] ? purple : plain)), ws: me.map((x, j) => (x > 0 && x <= ot[j] ? 700 : 400)),
+    lap: fmtLap(lapMe), cl: lapMe <= lapOt ? purple : plain,
+  })
+  // темп гонки: время каждого круга, пит-круги не участвуют в масштабе
+  const { nLaps, a: lapA, b: lapB, pits } = race
+  const span = Math.max(2, nLaps)
+  const isPit = (d: number, lap: number) => pits[d].includes(lap)
+  const clean = [...lapA.filter((t, l) => t != null && !isPit(0, l + 1)), ...lapB.filter((t, l) => t != null && !isPit(1, l + 1))] as number[]
+  clean.sort((x, y) => x - y)
+  const med = clean.length ? clean[Math.floor(clean.length / 2)] : 90
+  const lo = (clean[0] ?? med) - 0.3, hi = Math.min(clean[clean.length - 1] ?? med, med * 1.1) + 0.3
+  const ly = (t: number) => Math.max(-6, Math.min(306, 300 - ((t - lo) / (hi - lo)) * 300))
+  const lx = (n: number) => (((n - 1) * 1000) / (span - 1)).toFixed(1)
+  const lpath = (arr: (number | null)[]) => { let s = '', pen = false; arr.forEach((t, j) => { if (t == null) { pen = false; return } s += (pen ? 'L' : 'M') + lx(j + 1) + ' ' + ly(t).toFixed(1); pen = true }); return s || 'M0 0' }
+  const full = (T: number[]) => Math.round((T.filter((v) => v >= 99).length / N) * 100)
+  const pitsPath = [...pits[0], ...pits[1]].map((l) => `M${lx(l)} 0V300`).join('') || 'M0 0'
+
+  return {
+    N, S, kA, kB, TA, TB, GA, GB, delta, pa: i.pa, pb: i.pb, nLaps: nLaps, vTop, vBot,
+    spA: line(sp(kA)), spB: line(sp(kB)),
+    thA: line((k) => 140 - TA[k] * 1.3), thB: line((k) => 140 - TB[k] * 1.3), brA: rects(BA, 165, 195), brB: rects(BB, 215, 245),
+    grA: line((k) => 300 - ((GA[k] - 1) / 7) * 280), grB: line((k) => 300 - ((GB[k] - 1) / 7) * 280),
+    dl, dlArea: dl + 'L1000 100L0 100Z', dlMax: dm.toFixed(3),
+    turns: corners.map((c, j) => ({ l: 'T' + (j + 1), x: ((c / (N - 1)) * 100).toFixed(1) + '%' })),
+    track: seg(0, N) + 'Z', domA: domA || 'M0 0', domB: domB || 'M0 0', domAn: nA + '/' + M, domBn: nB + '/' + M,
+    sec: [secRow(i.pa, secA, secB, i.lapT[0], i.lapT[1]), secRow(i.pb, secB, secA, i.lapT[1], i.lapT[0])],
+    lpA: lpath(lapA), lpB: lpath(lapB), pits: pitsPath, lpTop: fmtLap(lo).slice(0, -2), lpBot: fmtLap(hi).slice(0, -2),
+    stints: [[i.pa, race.stints[0]], [i.pb, race.stints[1]]].map(([p, st]) => ({
+      n: (p as Pilot).code, parts: (st as Stint[]).map((s) => ({ f: s.laps, label: s.compound + ' · ' + s.laps, c: tyre(s.compound) })),
+    })),
+    kpi: { lapA: fmtLap(i.lapT[0]), lapB: fmtLap(i.lapT[1]), topA: Math.round(Math.max(...kA)), topB: Math.round(Math.max(...kB)), fullA: full(TA), fullB: full(TB), gap: i.lapT[1] - i.lapT[0] },
+  }
+}
+
 export function makeDemo(): Demo {
   const N = 300, S = trackPoints(N)
   const LEN = 5380, ds = LEN / N, w = 4
@@ -65,37 +142,10 @@ export function makeDemo(): Demo {
   const VA = sim(() => 41, 90.5), VB = sim((k) => 41 * (1 + 0.035 * Math.sin((k / N) * Math.PI * 6 + 1.2)), 91.2)
   const cumT = (V: number[]) => { const t = [0]; for (let k = 1; k < N; k++) t.push(t[k - 1] + ds / V[k - 1]); t.push(t[N - 1] + ds / V[N - 1]); return t }
   const tA = cumT(VA), tB = cumT(VB)
-  const X = (k: number) => ((k * 1000) / (N - 1)).toFixed(1)
-  const line = (f: (k: number) => number) => { let s = ''; for (let k = 0; k < N; k++) s += (k ? 'L' : 'M') + X(k) + ' ' + f(k).toFixed(1); return s }
   const kA = VA.map((v) => v * 3.6), kB = VB.map((v) => v * 3.6)
   const thr = (V: number[]) => V.map((v, k) => { const dv = V[(k + 1) % N] - v; return dv > 0.02 ? 100 : dv < -0.02 ? 0 : v > 89 ? 100 : 45 })
   const brk = (V: number[]) => V.map((v, k) => (V[(k + 1) % N] < v - 0.05 ? 1 : 0))
   const gear = (kmh: number[]) => kmh.map((x) => 1 + [95, 130, 165, 200, 235, 270, 300].filter((t) => x > t).length)
-  const TA = thr(VA), TB = thr(VB), BA = brk(VA), BB = brk(VB), GA = gear(kA), GB = gear(kB)
-  const rects = (B: number[], y0: number, y1: number) => { let s = ''; for (let k = 0; k < N; k++) if (B[k]) s += 'M' + X(k) + ' ' + y0 + 'H' + X(k + 1) + 'V' + y1 + 'H' + X(k) + 'Z'; return s || 'M0 0' }
-  const delta: number[] = []
-  for (let k = 0; k < N; k++) delta.push(tB[k] - tA[k])
-  const dm = Math.max(0.05, Math.max(...delta.map(Math.abs))) * 1.15
-  const dl = line((k) => 100 - (delta[k] / dm) * 90)
-  const corners: number[] = []
-  for (let k = 0; k < N; k++) {
-    const a = VA[(k - 1 + N) % N], b = VA[(k + 1) % N]
-    if (VA[k] < a && VA[k] <= b && kA[k] < 250 && !corners.some((c) => Math.abs(c - k) < 10)) corners.push(k)
-  }
-  const seg = (a: number, b: number) => { let s = ''; for (let k = a; k <= b; k++) { const p = S[k % N]; s += (k === a ? 'M' : 'L') + p[0].toFixed(1) + ' ' + p[1].toFixed(1) } return s }
-  let domA = '', domB = '', nA = 0, nB = 0
-  const M = 25
-  for (let m = 0; m < M; m++) {
-    const a = Math.floor((m * N) / M), b = Math.floor(((m + 1) * N) / M)
-    if (tA[b] - tA[a] <= tB[b] - tB[a]) { domA += seg(a, b); nA++ } else { domB += seg(a, b); nB++ }
-  }
-  const s1 = Math.floor(N / 3), s2 = Math.floor((2 * N) / 3)
-  const secA = [tA[s1], tA[s2] - tA[s1], tA[N] - tA[s2]], secB = [tB[s1], tB[s2] - tB[s1], tB[N] - tB[s2]]
-  const purple = '#B36BFF', plain = '#D6D6D2'
-  const secRow = (nm: string, c: string, me: number[], ot: number[], lapMe: number, lapOt: number) => ({
-    n: nm, c, s: me.map((x) => x.toFixed(3)), cs: me.map((x, i) => (x <= ot[i] ? purple : plain)), ws: me.map((x, i) => (x <= ot[i] ? 700 : 400)),
-    lap: fmtLap(lapMe), cl: lapMe <= lapOt ? purple : plain,
-  })
   // темп гонки, 57 кругов, по одному пит-стопу
   const LAPS = 57, pitA = 17, pitB = 21
   const pace = (base: number, pit: number, degA: number, degB: number, ph: number) => {
@@ -109,28 +159,15 @@ export function makeDemo(): Demo {
     }
     return out
   }
-  const lapA = pace(tA[N] + 4.2, pitA, 0.062, 0.038, 0.3), lapB = pace(tB[N] + 4.2, pitB, 0.055, 0.041, 1.7)
-  const clean = lapA.concat(lapB).filter((_, i) => (i % LAPS) + 1 !== pitA && (i % LAPS) + 1 !== pitB)
-  const lo = Math.min(...clean) - 0.3, hi = Math.max(...clean) + 0.3
-  const ly = (t: number) => Math.max(-6, Math.min(306, 300 - ((t - lo) / (hi - lo)) * 300))
-  const lpath = (arr: number[]) => arr.map((t, i) => (i ? 'L' : 'M') + ((i * 1000) / (LAPS - 1)).toFixed(1) + ' ' + ly(t).toFixed(1)).join('')
-  const px = (lap: number) => (((lap - 1) * 1000) / (LAPS - 1)).toFixed(1)
-  const full = (T: number[]) => Math.round((T.filter((v) => v === 100).length / N) * 100)
-  const tyre = (c: string) => (c === 'S' ? '#E10600' : c === 'M' ? '#F5C518' : '#E8E8E4')
-
-  return {
-    N, S, kA, kB, TA, TB, GA, GB, delta,
-    spA: line((k) => 300 - ((kA[k] - 60) / 280) * 300), spB: line((k) => 300 - ((kB[k] - 60) / 280) * 300),
-    thA: line((k) => 140 - TA[k] * 1.3), thB: line((k) => 140 - TB[k] * 1.3), brA: rects(BA, 165, 195), brB: rects(BB, 215, 245),
-    grA: line((k) => 300 - ((GA[k] - 1) / 7) * 280), grB: line((k) => 300 - ((GB[k] - 1) / 7) * 280),
-    dl, dlArea: dl + 'L1000 100L0 100Z', dlMax: dm.toFixed(3),
-    turns: corners.map((c, i) => ({ l: 'T' + (i + 1), x: ((c / (N - 1)) * 100).toFixed(1) + '%' })),
-    track: seg(0, N) + 'Z', domA: domA || 'M0 0', domB: domB || 'M0 0', domAn: nA + '/' + M, domBn: nB + '/' + M,
-    sec: [secRow('ANT', '#00D7B6', secA, secB, tA[N], tB[N]), secRow('VER', '#4781D7', secB, secA, tB[N], tA[N])],
-    lpA: lpath(lapA), lpB: lpath(lapB), pits: `M${px(pitA)} 0V300M${px(pitB)} 0V300`, lpTop: fmtLap(lo).slice(0, -2), lpBot: fmtLap(hi).slice(0, -2),
-    stints: ([['ANT', [['M', pitA], ['H', LAPS - pitA]]], ['VER', [['M', pitB], ['H', LAPS - pitB]]]] as [string, [string, number][]][]).map(([nm, st]) => ({
-      n: nm, parts: st.map(([cmp, f]) => ({ f, label: cmp + ' · ' + f, c: tyre(cmp) })),
-    })),
-    kpi: { lapA: fmtLap(tA[N]), lapB: fmtLap(tB[N]), topA: Math.round(Math.max(...kA)), topB: Math.round(Math.max(...kB)), fullA: full(TA), fullB: full(TB), gap: tB[N] - tA[N] },
-  }
+  const s1 = Math.floor(N / 3), s2 = Math.floor((2 * N) / 3)
+  const secs = (t: number[]) => [t[s1], t[s2] - t[s1], t[N] - t[s2]]
+  return compose({
+    N, S, VA, VB, tA, tB, pa: { code: 'ANT', color: '#00D7B6', team: 'Mercedes' }, pb: { code: 'VER', color: '#4781D7', team: 'Red Bull Racing' },
+    TA: thr(VA), TB: thr(VB), BA: brk(VA), BB: brk(VB), GA: gear(kA), GB: gear(kB),
+    lapT: [tA[N], tB[N]], secs: [secs(tA), secs(tB)],
+    race: {
+      nLaps: LAPS, a: pace(tA[N] + 4.2, pitA, 0.062, 0.038, 0.3), b: pace(tB[N] + 4.2, pitB, 0.055, 0.041, 1.7), pits: [[pitA], [pitB]],
+      stints: [[{ compound: 'M', laps: pitA }, { compound: 'H', laps: LAPS - pitA }], [{ compound: 'M', laps: pitB }, { compound: 'H', laps: LAPS - pitB }]],
+    },
+  })
 }

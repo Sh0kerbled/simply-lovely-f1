@@ -367,3 +367,14 @@ input[type='range'] { accent-color: var(--text); }
   .adm-main { padding: 24px 16px 48px; }
 }
 .aib:hover { background: var(--line); color: var(--text); }
+
+/* выбор сезона / этапа / сессии / пилота на страницах с данными F1 */
+.pick { display: inline-flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text3); }
+.pick select { height: 44px; min-width: 140px; max-width: 280px; padding: 0 36px 0 14px; border: 1px solid var(--line2); background: var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238E8E8A' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 14px center; color: var(--text); font: 500 14px var(--font); appearance: none; cursor: pointer; }
+.pick select:disabled { opacity: 0.45; cursor: not-allowed; }
+.picks { display: flex; flex-wrap: wrap; gap: 16px 20px; align-items: flex-end; }
+@media (max-width: 640px) {
+  .picks { gap: 12px; }
+  .pick { flex: 1 1 calc(50% - 6px); }
+  .pick select { width: 100%; max-width: none; min-width: 0; }
+}

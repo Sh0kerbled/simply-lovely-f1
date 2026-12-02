@@ -17,6 +17,7 @@ urlpatterns = [
     path("django-admin/", admin.site.urls),
     path("api/auth/", include("apps.accounts.urls")),
     path("api/shop/", include("apps.shop.urls")),
+    path("api/f1/", include("apps.f1data.urls")),
     path("api/admin/", include("apps.backoffice.urls")),
     path("api/", include("apps.analytics.urls")),
     # ссылка из письма «новый пароль» (шаблоны — из django.contrib.admin)

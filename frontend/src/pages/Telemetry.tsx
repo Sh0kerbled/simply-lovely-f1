@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent } from 'react'
+import { f1, type F1Lap } from '../api'
 import { Footer, Header } from '../components/Layout'
-import { useReducedMotion } from '../hooks'
-import { useT } from '../i18n'
+import { Pick } from '../components/Pick'
+import { KIND, teamColor } from '../data/kinds'
+import { useLoad, useReducedMotion } from '../hooks'
+import { useLang, useT } from '../i18n'
 import { CardBody, PLOT_LEFT, reading } from '../telemetry/Cards'
 import { CARD_TYPES, clone, COLS, DEF, findFree, fromPreset, GAP, isValid, MAX_H, MIN, nudge, ROW_H, settle, type CardType, type Item, type Preset } from '../telemetry/layout'
-import { makeDemo } from '../telemetry/model'
+import { fmtLap, makeDemo, type Demo } from '../telemetry/model'
+import { fromApi } from '../telemetry/real'
 import { telT } from '../telemetry/strings'
 
 const KEY = 'slf1.telemetry.layout.v1'
@@ -33,7 +37,61 @@ function loadLayout(): Item[] {
 export default function Telemetry() {
   const L = useT(telT)
   const reduce = useReducedMotion()
-  const D = useMemo(makeDemo, [])
+  const { lang } = useLang()
+  const li = lang === 'en' ? 2 : lang === 'kz' ? 1 : 0
+  const demo = useMemo(makeDemo, [])
+
+  // ---- выбор: сезон → Гран-при → сессия с телеметрией → два пилота и круги (0 = лучший) ----
+  const qs = new URLSearchParams(window.location.search)
+  const [sid, setSid] = useState<number | null>(() => Number(qs.get('s')) || null)
+  const [year, setYear] = useState<number | undefined>()
+  const [dr, setDr] = useState<[string, string]>([qs.get('a') ?? '', qs.get('b') ?? ''])
+  const [lp, setLp] = useState<[number, number]>([0, 0])
+  const years = useLoad(f1.years, [])
+  const ses = useLoad(() => (sid ? f1.session(sid) : Promise.resolve(null)), [sid])
+  const yr = year ?? ses.data?.event.year ?? (sid ? undefined : years.data?.telemetry[0]) // последний год с телеметрией
+  const fetchable = yr != null || (!!years.data && (!sid || ses.error))
+  const cal = useLoad(() => (fetchable ? f1.calendar(yr) : Promise.resolve(null)), [yr, fetchable])
+  const events = (cal.data?.events ?? []).filter((e) => e.sessions.some((s) => s.telemetry && s.loaded))
+  const telSessions = (e?: (typeof events)[number]) => (e?.sessions ?? []).filter((s) => s.telemetry && s.loaded)
+  const bestOf = (e?: (typeof events)[number]) => { const t = telSessions(e); return (t.find((s) => s.kind === 'R') ?? t[t.length - 1])?.id ?? null }
+  const kindName = (k: string, fallback: string) => KIND[k]?.[li] ?? fallback
+
+  useEffect(() => { // сессия не выбрана → последний этап года, где есть телеметрия
+    if (!sid && cal.data && cal.data.year === yr) { const id = bestOf(events[events.length - 1]); if (id) setSid(id) }
+  }, [sid, cal.data]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const res = ses.data?.results ?? []
+  const [da, db] = dr
+  useEffect(() => { // пилоты по умолчанию: победитель и ближайший из другой команды (у напарников цвета одинаковые)
+    if (!res.length || (res.some((r) => r.abbr === da) && res.some((r) => r.abbr === db) && da !== db)) return
+    const other = res.find((r) => r.color !== res[0].color) ?? res[1] ?? res[0]
+    setDr([res[0].abbr, other.abbr]); setLp([0, 0])
+  }, [ses.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  const ready = sid != null && !!ses.data && res.some((r) => r.abbr === da) && res.some((r) => r.abbr === db)
+
+  const lapsA = useLoad(() => (ready ? f1.laps(sid!, da) : Promise.resolve(null)), [sid, da, ready])
+  const lapsB = useLoad(() => (ready ? f1.laps(sid!, db) : Promise.resolve(null)), [sid, db, ready])
+  const telA = useLoad(() => (ready ? f1.telemetry(sid!, da, lp[0] || undefined) : Promise.resolve(null)), [sid, da, lp[0], ready])
+  const telB = useLoad(() => (ready ? f1.telemetry(sid!, db, lp[1] || undefined) : Promise.resolve(null)), [sid, db, lp[1], ready])
+  const busy = years.loading || ses.loading || cal.loading || (ready && (lapsA.loading || lapsB.loading || telA.loading || telB.loading))
+
+  const real = useMemo<Demo | null>(() => {
+    if (!telA.data || !telB.data || !lapsA.data || !lapsB.data) return null
+    const pilot = (abbr: string) => { const r = res.find((x) => x.abbr === abbr)!; return { code: abbr, color: teamColor(r.color), team: r.team } }
+    const n = Math.max(0, ...lapsA.data.laps.map((l) => l.n), ...lapsB.data.laps.map((l) => l.n))
+    return fromApi({ pilot: pilot(da), tel: telA.data, laps: lapsA.data.laps }, { pilot: pilot(db), tel: telB.data, laps: lapsB.data.laps }, n)
+  }, [telA.data, telB.data, lapsA.data, lapsB.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  const lastReal = useRef<Demo | null>(null)
+  if (real) lastReal.current = real
+  const D = real ?? (busy ? lastReal.current : null) ?? demo // пока грузится новый выбор, доска не мигает демо-моделью
+  const isDemo = D === demo
+  const note = busy ? L.loading : ses.error || cal.error || lapsA.error || lapsB.error ? L.failed : !events.length && cal.data ? L.empty : ready && !real ? L.noTel : '' // 404 телеметрии = у пилота её нет
+
+  const go = (id: number | null, a = da, b = db) => { setSid(id); if (id) window.history.replaceState(null, '', `?s=${id}${a && b ? `&a=${a}&b=${b}` : ''}`) }
+  const lapOptions = (laps?: F1Lap[]): [number, string][] => [[0, L.best], ...(laps ?? []).filter((l) => l.telemetry).map((l): [number, string] => [l.n, `${l.n}${l.t ? ' · ' + fmtLap(l.t / 1000) : ''}`])]
+  const cur = events.find((e) => e.round === ses.data?.event.round)
+  const driverOptions = res.map((r): [string, string] => [r.abbr, `${r.abbr} · ${r.name}`])
   const [layout, setLayout] = useState<Item[]>(loadLayout)
   const [preview, setPreview] = useState<Item[] | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
@@ -182,11 +240,11 @@ export default function Telemetry() {
       <main className="wrap wrap-wide">
         <section style={{ padding: '56px 0 0', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: '28px 48px' }}>
           <div>
-            <div className="r1 kicker">{L.session}</div>
+            <div className="r1 kicker">{isDemo || !ses.data ? L.session : `${ses.data.event.name} ${ses.data.event.year} · ${kindName(ses.data.kind, ses.data.label)}`}</div>
             <h1 className="ht w r2" style={{ margin: '18px 0 0', fontWeight: 600, lineHeight: 0.9, letterSpacing: '-.04em' }}>{L.title}</h1>
           </div>
           <div className="r2" style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-            {[['ANT', 'Mercedes', '#00D7B6', undefined], ['VER', 'Red Bull Racing', '#4781D7', '6 4']].map(([code, team, c, dash], i) => (
+            {[[D.pa.code, D.pa.team, D.pa.color, undefined], [D.pb.code, D.pb.team, D.pb.color, '6 4']].map(([code, team, c, dash], i) => (
               <span key={code} style={{ display: 'contents' }}>
                 {i === 1 && <span className="w" style={{ fontWeight: 500, fontSize: 13, color: 'var(--text3)' }}>VS</span>}
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12, height: 52, padding: '0 16px', border: '1px solid var(--line2)' }}>
@@ -197,6 +255,18 @@ export default function Telemetry() {
             ))}
           </div>
         </section>
+
+        <div className="picks" style={{ marginTop: 32 }}>
+          <Pick label={L.pick[0]} value={yr ?? ''} onChange={(v) => { setYear(Number(v)); setSid(null); setDr(['', '']); setLp([0, 0]) }} options={(years.data?.telemetry ?? (yr ? [yr] : [])).map((y) => [y, String(y)])} />
+          <Pick label={L.pick[1]} value={ses.data?.event.round ?? ''} disabled={!events.length}
+            onChange={(v) => { setLp([0, 0]); go(bestOf(events.find((e) => e.round === Number(v)))) }} options={events.map((e) => [e.round, `${e.round}. ${e.name}`])} />
+          <Pick label={L.pick[2]} value={sid ?? ''} onChange={(v) => { setLp([0, 0]); go(Number(v)) }} options={telSessions(cur).map((x) => [x.id, kindName(x.kind, x.label)])} />
+          <Pick label={L.pick[3]} value={da} onChange={(v) => { setDr([v, db]); setLp([0, lp[1]]); go(sid, v, db) }} options={driverOptions} disabled={!ready} />
+          <Pick label={L.lapOf} value={lp[0]} onChange={(v) => setLp([Number(v), lp[1]])} options={lapOptions(lapsA.data?.laps)} disabled={!ready} />
+          <Pick label={L.pick[4]} value={db} onChange={(v) => { setDr([da, v]); setLp([lp[0], 0]); go(sid, da, v) }} options={driverOptions} disabled={!ready} />
+          <Pick label={L.lapOf} value={lp[1]} onChange={(v) => setLp([lp[0], Number(v)])} options={lapOptions(lapsB.data?.laps)} disabled={!ready} />
+        </div>
+        <p role="status" aria-live="polite" style={{ margin: note ? '16px 0 0' : 0, minHeight: note ? undefined : 0, fontSize: 13, color: 'var(--text3)' }}>{note}</p>
 
         {/* панель: пресеты, сброс, подсказка */}
         <section style={{ marginTop: 36, padding: '16px 0', borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '12px 28px' }}>
@@ -287,7 +357,7 @@ export default function Telemetry() {
           )}
         </div>
         <p role="status" aria-live="polite" className="sr-only">{live}</p>
-        <p style={{ margin: '28px 0 0', fontSize: 12, color: 'var(--text3)' }}>{L.demo}</p>
+        {isDemo && <p style={{ margin: '28px 0 0', fontSize: 12, color: 'var(--text3)' }}>{L.demo}</p>}
       </main>
       <Footer wide short />
     </div>
