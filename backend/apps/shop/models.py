@@ -35,6 +35,8 @@ class Product(models.Model):
     is_active = models.BooleanField("в продаже", default=True)
     source_url = models.URLField("источник цены", blank=True)
     price_checked_at = models.DateField("цена проверена", null=True, blank=True)
+    photo = models.FileField("фото", upload_to="products/", blank=True)  # проверка «это картинка ≤5 МБ» — backoffice.serializers
+    deleted_at = models.DateTimeField("удалён", null=True, blank=True)  # мягкое удаление: товар остаётся в старых заказах
 
     class Meta:
         ordering = ["position", "id"]
@@ -95,3 +97,18 @@ class OrderItem(models.Model):
     @property
     def line_total(self):
         return self.unit_price * self.quantity
+
+
+class OrderStatusChange(models.Model):
+    """История смены статуса из админки (вкладка «История» в шторке заказа)."""
+
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="status_changes")
+    status = models.CharField(max_length=12, choices=Order.Status.choices)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["at"]
+
+    def __str__(self):
+        return f"{self.order} → {self.status}"

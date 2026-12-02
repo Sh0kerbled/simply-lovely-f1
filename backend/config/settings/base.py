@@ -24,6 +24,9 @@ INSTALLED_APPS = [
     "rest_framework",
     "apps.accounts",
     "apps.shop",
+    "apps.analytics",
+    "apps.backoffice",
+    "apps.f1data",
 ]
 
 MIDDLEWARE = [
@@ -71,18 +74,31 @@ TIME_ZONE = "Asia/Almaty"
 USE_I18N = True
 USE_TZ = True
 
-STATIC_URL = "static/"
+STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
-MEDIA_URL = "media/"
+FASTF1_CACHE_DIR = BASE_DIR / "fastf1_cache"  # в .gitignore
+MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
-    "DEFAULT_THROTTLE_RATES": {"orders": "30/min"},
+    "DEFAULT_THROTTLE_RATES": {"orders": "30/min", "track": "120/min", "password_reset": "5/hour"},
 }
 
 # Курс НБ РК для показа цен в тенге. Обновлять вместе с каталогом (см. docs/context/SHOP_CATALOG.md).
 SHOP_KZT_PER_USD = env.str("SHOP_KZT_PER_USD", default="459.06")
 SHOP_KZT_RATE_DATE = env.str("SHOP_KZT_RATE_DATE", default="2026-11-30")
+
+# Админка: второй шаг входа (код из приложения). В проде обязателен — см. prod.py.
+ADMIN_REQUIRE_2FA = env.bool("ADMIN_REQUIRE_2FA", default=False)
+PASSWORD_RESET_TIMEOUT = 3 * 24 * 3600  # ссылка «новый пароль» живёт 3 дня (как в макете)
+EMAIL_BACKEND = env.str("EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend")
+DEFAULT_FROM_EMAIL = env.str("DEFAULT_FROM_EMAIL", default="Simply Lovely F1 <noreply@simplylovely.kz>")
+# SMTP для прода (сброс пароля): EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend + эти переменные
+EMAIL_HOST = env.str("EMAIL_HOST", default="localhost")
+EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+EMAIL_HOST_USER = env.str("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = env.str("EMAIL_HOST_PASSWORD", default="")
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)

@@ -15,12 +15,16 @@
 docker compose up --build            # первый раз ~2–3 мин: образы + npm install
 ```
 
-- сайт — http://localhost:5173, админка — http://localhost:5173/admin/
+- сайт — http://localhost:5173, админка — http://localhost:5173/admin (вход — `/admin/login`)
+- запасная Django-админка — http://localhost:5173/django-admin/ (пускает только после входа через `/admin/login`)
 - при старте сами выполняются `migrate` и `seed_shop`
 - правки в `backend/` и `frontend/src/` подхватываются без перезапуска
 
 ```powershell
-docker compose exec backend python manage.py createsuperuser
+docker compose exec backend python manage.py createsuperuser          # сотрудник для /admin
+docker compose exec backend python manage.py setup_2fa you@mail.kz    # 2FA: секрет для Google Authenticator + 10 резервных кодов
+docker compose exec backend python manage.py ingest_season 2025            # календарь сезона (FastF1, нужен интернет)
+docker compose exec backend python manage.py ingest_session 2025 Monaco R   # результаты, круги, телеметрия (минуты; --no-telemetry — быстро)
 docker compose exec backend pytest
 docker compose exec backend ruff check .
 docker compose exec frontend npm run typecheck
@@ -47,7 +51,7 @@ pip install -r requirements-dev.txt
 copy .env.example .env
 python manage.py migrate
 python manage.py seed_shop          # 25 товаров, по 25 шт.
-python manage.py createsuperuser    # для /admin
+python manage.py createsuperuser    # для /admin (2FA: python manage.py setup_2fa you@mail.kz)
 python manage.py runserver          # http://127.0.0.1:8000
 
 # 3. Frontend (второй терминал)
@@ -56,7 +60,9 @@ npm install
 npm run dev                         # http://localhost:5173
 ```
 
-Vite проксирует `/api` и `/admin` на Django, поэтому открываем всё через `http://localhost:5173`.
+Vite проксирует `/api`, `/media`, `/django-admin` и `/accounts` на Django, поэтому открываем всё через `http://localhost:5173`.
+
+**Вход в админку.** В dev 2FA не обязательна: без `setup_2fa` вход только по паролю. В проде (`ADMIN_REQUIRE_2FA=True`) без 2FA не пустит. Код из приложения меняется каждые 30 с; резервный код работает один раз. «Забыли пароль?» в dev печатает письмо в лог backend (`docker compose logs backend`).
 
 ## Проверки
 
@@ -74,8 +80,11 @@ cd frontend; npm run typecheck; npm run build
 | GET | `/api/auth/session/` | ставит cookie `csrftoken`, говорит, вошёл ли пользователь |
 | GET | `/api/shop/products/` | каталог + курс ₸ |
 | POST | `/api/shop/orders/` | `{idempotency_key, items:[{sku,size,quantity}]}` → 201 заказ; тот же ключ → 200 тот же заказ; нет остатка → 409 |
+| POST | `/api/track/` | маячок аналитики `{path, lang, event?, ref?}` → 204 |
+| POST | `/api/auth/admin/login/`, `/otp/`, `/logout/` | вход в админку: пароль → код 2FA; 429 при блокировке |
+| GET/PATCH/POST/DELETE | `/api/admin/…` | overview, analytics, orders, products, users — только для вошедших сотрудников |
 
 ## Страницы
 
-`/` главная · `/calendar` · `/results` (Катар 2026) · `/telemetry` · `/shop` · `/replays` и `/login` — заглушки до M2/M4.
+`/` главная · `/calendar` · `/results` (Катар 2026) · `/telemetry` · `/shop` · `/replays` (повтор Катара, демо-позиции) · `/admin` · `/login` — заглушка до M4.
 Данные F1 на страницах пока статические (`frontend/src/data/season2026.ts`) — в M2 их заменит API на FastF1.

@@ -2,6 +2,44 @@
 
 Новая запись сверху.
 
+## 2026-12-02 — M1: данные F1 (модели, загрузка из FastF1, раздел админки «Данные F1»)
+
+**Сделано**
+- `apps/f1data`: модели Event / Session (статус new→loading→loaded/error) / Driver / Result / Lap / LapTelemetry, миграция 0001 (вручную), `transform.py` — чистые функции FastF1 → строки БД, `services.py` — `ingest_season`, `ingest_session` (загрузчик подменяется в тестах), `find_session`, защита «одна загрузка за раз».
+- Команды: `ingest_season <год>`, `ingest_session <год> <этап|название> <FP1|FP2|FP3|SQ|S|Q|R> [--no-telemetry]`. `fastf1` добавлен в `requirements.txt`, кэш — `backend/fastf1_cache/`.
+- Админка → «Данные F1»: выбор сезона, «Загрузить календарь», таблица сессий со статусом/шагом/ошибкой, «Загрузить / Обновить / Повторить», галка «с телеметрией». API: `GET /api/admin/data/`, `POST /api/admin/data/season/`, `POST /api/admin/data/sessions/<id>/load/`. «Последняя загрузка» на Обзоре показывает реальную сессию.
+- Тесты: `f1data/tests/test_transform.py` (5, прогнаны здесь на pandas — проходят), `test_ingest.py` и `backoffice/tests/test_data.py` на подменных данных.
+- Проверено здесь: py_compile, сборка esbuild, скриншоты раздела на мок-сервере (пусто → календарь → прогресс → «Загружена»), без ошибок консоли.
+
+**Не проверено (в песочнице нет Django и FastF1):** pytest по `test_ingest` / `test_data`, миграция 0001 (`makemigrations --check`), реальная загрузка из FastF1, typecheck. Имена колонок FastF1 взяты из документации, но на живых данных не прогонялись — первая реальная загрузка может потребовать правки `transform.py`.
+
+**Прогнать у себя**
+```
+docker compose build backend && docker compose up -d
+docker compose exec backend pytest
+docker compose exec backend python manage.py makemigrations --check --dry-run
+docker compose exec backend python manage.py ingest_season 2025
+docker compose exec backend python manage.py ingest_session 2025 Monaco R --no-telemetry   # сначала без телеметрии
+docker compose exec backend python manage.py ingest_session 2025 Monaco R
+```
+Либо то же через админку: Данные F1 → сезон 2025 → «Загрузить календарь» → «Загрузить» у Monaco / Race.
+
+**Следующий шаг:** M2 — API (календарь, результаты, круги, телеметрия) и перевод страниц с `season2026.ts` на него.
+
+## 2026-12-02 — Админка по макетам: вход с 2FA, Обзор, Аналитика, Заказы, Товары, Пользователи
+
+**Сделано**
+- Backend: `accounts` — вход в админку (`/api/auth/admin/login|otp|logout|me`), TOTP + резервные коды, блокировка 5/15 мин, «доверять устройству», сброс пароля, команда `setup_2fa`. Django admin → `/django-admin/` только после нашего входа.
+- `analytics` — `PageView`, `/api/track/`, `report(days)`. `backoffice` — `/api/admin/` overview, analytics, orders (+ смена статуса с историей `OrderStatusChange`), products (CRUD, фото, мягкое удаление/восстановление), users (доступ к админке, только superuser, себе нельзя).
+- `shop`: миграция 0002 (photo, deleted_at, OrderStatusChange); каталог и `place_order` не видят удалённые товары; в каталоге поле `photo`.
+- Frontend: `/admin/login` и `/admin/*` по макетам (RU), маячок аналитики в `App.tsx` и при «В корзину». Vite проксирует `/media`, `/django-admin`, `/accounts`.
+- Тесты: `accounts/tests/test_admin_login.py`, `analytics/tests/test_track.py`, `backoffice/tests/test_backoffice.py`, `conftest.py` (фикстуры staff).
+- Проверено здесь: py_compile, TOTP по векторам RFC 6238, сборка esbuild, скриншоты всех разделов на мок-сервере (desktop 1440 + mobile 390), без ошибок консоли.
+
+**Не проверено (нет Django в песочнице):** pytest, миграции на Postgres, typecheck с настоящими типами React. Прогнать: `docker compose up --build`, `docker compose exec backend pytest`, `docker compose exec frontend npm run typecheck`.
+
+**Следующий шаг:** прогнать проверки → завести сотрудника (`createsuperuser` + `setup_2fa`) → M1 (f1data + ingest), затем раздел «Данные F1».
+
 ## 2026-12-02 — Фронт переведён на unslop-версию + страница «Повторы»
 
 **Сделано**

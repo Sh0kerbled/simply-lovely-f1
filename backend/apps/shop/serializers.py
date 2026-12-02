@@ -9,10 +9,15 @@ class ProductSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Product
-        fields = ["sku", "name", "team", "category", "price", "currency", "sizes", "in_stock"]
+        fields = ["sku", "name", "team", "category", "price", "currency", "sizes", "in_stock", "photo"]
 
     def get_in_stock(self, obj) -> bool:
         return obj.stock > 0
+
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        data["photo"] = obj.photo.url if obj.photo else None  # относительный /media/… — работает через тот же домен
+        return data
 
 
 class CartLineSerializer(serializers.Serializer):

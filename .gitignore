@@ -5,6 +5,7 @@ __pycache__/
 backend/.env
 backend/staticfiles/
 backend/media/
+backend/test-media/
 backend/fastf1_cache/
 .pytest_cache/
 .ruff_cache/

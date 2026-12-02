@@ -68,7 +68,7 @@ def _create(lines, idempotency_key, user, session_key) -> Order:
 
     skus = sorted({line.sku for line in lines})
     # order_by('pk') — блокируем строки всегда в одном порядке, чтобы два заказа не ждали друг друга по кругу.
-    products = {p.sku: p for p in Product.objects.select_for_update().filter(sku__in=skus, is_active=True).order_by("pk")}
+    products = {p.sku: p for p in Product.objects.select_for_update().filter(sku__in=skus, is_active=True, deleted_at=None).order_by("pk")}
 
     problems = []
     need: dict[str, int] = {}

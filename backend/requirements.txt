@@ -3,3 +3,4 @@ djangorestframework>=3.16,<4
 django-environ>=0.12
 psycopg[binary]>=3.2
 gunicorn>=23
+fastf1>=3.5,<4  # тянет pandas/numpy; нужен только командам ingest_*

@@ -11,7 +11,7 @@ from .services import CartLine, OrderError, place_order
 
 class ProductListView(APIView):
     def get(self, request):
-        products = Product.objects.filter(is_active=True)
+        products = Product.objects.filter(is_active=True, deleted_at=None)
         return Response(
             {
                 "rate": {"kzt_per_usd": settings.SHOP_KZT_PER_USD, "date": settings.SHOP_KZT_RATE_DATE},

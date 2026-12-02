@@ -1,4 +1,4 @@
-/* Мини-роутер на History API: 6 страниц, без вложенных маршрутов — отдельная библиотека пока не нужна.
+/* Мини-роутер на History API: несколько страниц, без вложенных маршрутов — отдельная библиотека пока не нужна.
    Понадобятся параметры (/results/2026/qatar) — переезжаем на react-router. */
 import { createContext, useContext, useEffect, useState, type AnchorHTMLAttributes, type MouseEvent, type ReactNode } from 'react'
 
@@ -27,7 +27,7 @@ export function Link({ href = '/', onClick, ...rest }: AnchorHTMLAttributes<HTML
   const go = (e: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(e)
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-    if (!href.startsWith('/') || href.startsWith('/admin')) return
+    if (!href.startsWith('/') || href.startsWith('/django-admin')) return // Django-админка — не SPA
     e.preventDefault()
     navigate(href)
   }

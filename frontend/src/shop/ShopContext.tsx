@@ -1,6 +1,7 @@
 /* Состояние магазина на весь сайт: каталог, корзина (localStorage), валюта, drawer, тост, оформление.
    Корзина живёт в браузере; сервер при заказе сам проверяет цены и остатки — клиенту не верим. */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useLang } from '../i18n'
 import { api, ApiError, type Catalog, type OrderResult, type Product } from '../api'
 
 export interface CartLine { k: string; sku: string; size: string; q: number }
@@ -19,6 +20,7 @@ function loadCart(): CartLine[] {
 }
 
 function useShopState() {
+  const { lang } = useLang()
   const [catalog, setCatalog] = useState<Catalog | null>(null)
   const [status, setStatus] = useState<Status>('loading')
   const [cart, setCart] = useState<CartLine[]>(loadCart)
@@ -66,6 +68,7 @@ function useShopState() {
     toastTimer.current = window.setTimeout(() => setToast(null), 3200)
     setToast(p.name + (size ? ' · ' + size : ''))
     setBump((b) => b + 1)
+    api.track({ path: window.location.pathname, lang, event: 'cart_add' })
   }
   const setQ = (k: string, d: number) => save(cart.map((l) => (l.k === k ? { ...l, q: Math.min(MAX_Q, l.q + d) } : l)).filter((l) => l.q > 0))
 

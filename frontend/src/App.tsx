@@ -1,4 +1,8 @@
-import { LangProvider } from './i18n'
+import { useEffect, useRef } from 'react'
+import Admin from './admin/Admin'
+import AdminLogin from './admin/AdminLogin'
+import { api } from './api'
+import { LangProvider, useLang } from './i18n'
 import Calendar from './pages/Calendar'
 import Home from './pages/Home'
 import Replay from './pages/Replay'
@@ -10,8 +14,7 @@ import { RouterProvider, usePath } from './router'
 import { CartDrawer, CartToast } from './shop/CartDrawer'
 import { ShopProvider } from './shop/ShopContext'
 
-function Routes() {
-  const path = usePath().replace(/\/+$/, '') || '/'
+function Page({ path }: { path: string }) {
   switch (path) {
     case '/': return <Home />
     case '/calendar': return <Calendar />
@@ -24,15 +27,36 @@ function Routes() {
   }
 }
 
+/** Просмотр страницы → /api/track/. Источник (referrer) шлём только с первым просмотром за визит. */
+function usePageViews(path: string) {
+  const { lang } = useLang()
+  const first = useRef(true)
+  useEffect(() => {
+    if (path.startsWith('/admin')) return
+    api.track({ path, lang, ...(first.current ? { ref: document.referrer } : {}) })
+    first.current = false
+  }, [path]) // eslint-disable-line react-hooks/exhaustive-deps -- смена языка не новый просмотр
+}
+
+function Routes() {
+  const path = usePath().replace(/\/+$/, '') || '/'
+  usePageViews(path)
+  if (path === '/admin/login') return <AdminLogin />
+  if (path === '/admin' || path.startsWith('/admin/')) return <Admin path={path} />
+  return (
+    <ShopProvider>
+      <Page path={path} />
+      <CartDrawer />
+      <CartToast />
+    </ShopProvider>
+  )
+}
+
 export default function App() {
   return (
     <LangProvider>
       <RouterProvider>
-        <ShopProvider>
-          <Routes />
-          <CartDrawer />
-          <CartToast />
-        </ShopProvider>
+        <Routes />
       </RouterProvider>
     </LangProvider>
   )
