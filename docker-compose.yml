@@ -1,0 +1,59 @@
+# Локальная разработка: всё в Docker. Код примонтирован — правки подхватываются без пересборки.
+#   docker compose up --build        → сайт http://localhost:5173, админка http://localhost:5173/admin/
+#   docker compose exec backend pytest
+#   docker compose exec backend python manage.py createsuperuser
+# Прод-сборка (nginx + gunicorn + статика фронта) — отдельный файл в deploy/ на этапе M5.
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: slf1
+      POSTGRES_USER: slf1
+      POSTGRES_PASSWORD: slf1
+    ports:
+      - "5432:5432" # чтобы подключаться к базе из DBeaver/pgAdmin
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U slf1 -d slf1"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  backend:
+    build: ./backend
+    # migrate и seed_shop безопасно повторять: seed обновляет каталог, остатки не трогает
+    command: sh -c "python manage.py migrate --noinput && python manage.py seed_shop && python manage.py runserver 0.0.0.0:8000"
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.dev
+      DJANGO_DEBUG: "True"
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,backend
+      DATABASE_URL: postgres://slf1:slf1@postgres:5432/slf1
+    volumes:
+      - ./backend:/app
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    image: node:22-alpine
+    working_dir: /app
+    # npm install на старте: если package.json поменялся — зависимости догрузятся сами
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    environment:
+      API_PROXY_TARGET: http://backend:8000
+      VITE_POLLING: "true" # Windows-папка внутри Linux-контейнера не шлёт события об изменении файлов
+    volumes:
+      - ./frontend:/app
+      - node_modules:/app/node_modules # node_modules живёт в томе, а не в папке на Windows
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
+  node_modules:

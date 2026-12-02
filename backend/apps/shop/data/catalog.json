@@ -1,0 +1,367 @@
+[
+ {
+  "sku": "ast-cap-26",
+  "team": "AST",
+  "category": "cap",
+  "name": "Aston Martin Aramco Cognizant F1 2026 Team Cap — Black",
+  "price": "57.00",
+  "currency": "USD",
+  "sizes": [],
+  "position": 10,
+  "price_checked_at": "2026-11-30"
+ },
+ {
+  "sku": "mer-cap-25",
+  "team": "MER",
+  "category": "cap",
+  "name": "Mercedes-AMG Petronas adidas F1 2025 Team Cap — White",
+  "price": "57.00",
+  "currency": "USD",
+  "sizes": [],
+  "position": 20,
+  "price_checked_at": "2026-11-30"
+ },
+ {
+  "sku": "fer-cap-lec",
+  "team": "FER",
+  "category": "cap",
+  "name": "Scuderia Ferrari 2025 Team Charles Leclerc Cap — Red",
+  "price": "54.00",
+  "currency": "USD",
+  "sizes": [],
+  "position": 30,
+  "price_checked_at": "2026-11-30"
+ },
+ {
+  "sku": "fer-cap-ham",
+  "team": "FER",
+  "category": "cap",
+  "name": "Scuderia Ferrari 2025 Team Lewis Hamilton Cap — Red",
+  "price": "54.00",
+  "currency": "USD",
+  "sizes": [],
+  "position": 40,
+  "price_checked_at": "2026-11-30"
+ },
+ {
+  "sku": "mcl-cap-visor",
+  "team": "MCL",
+  "category": "cap",
+  "name": "McLaren New Era Checkered Visor 9FIFTY Cap — White",
+  "price": "53.00",
+  "currency": "USD",
+  "sizes": [],
+  "position": 50,
+  "price_checked_at": "2026-11-30"
+ },
+ {
+  "sku": "rb-cap-9seventy",
+  "team": "VCARB",
+  "category": "cap",
+  "name": "VCARB New Era 9SEVENTY Team Cap — White",
+  "price": "58.00",
+  "currency": "USD",
+  "sizes": [],
+  "position": 60,
+  "price_checked_at": "2026-11-30"
+ },
+ {
+  "sku": "rbr-cap-59fifty",
+  "team": "RBR",
+  "category": "cap",
+  "name": "Red Bull Racing New Era Team 59FIFTY Piped Cap — Navy",
+  "price": "58.00",
+  "currency": "USD",
+  "sizes": [],
+  "position": 70,
+  "price_checked_at": "2026-11-30"
+ },
+ {
+  "sku": "wil-cap-25",
+  "team": "WIL",
+  "category": "cap",
+  "name": "Williams Racing 2025 Team Cap — Navy",
+  "price": "42.00",
+  "currency": "USD",
+  "sizes": [],
+  "position": 80,
+  "price_checked_at": "2026-11-30"
+ },
+ {
+  "sku": "fer-tee-25",
+  "team": "FER",
+  "category": "tee",
+  "name": "Scuderia Ferrari 2025 Team T-Shirt",
+  "price": "83.00",
+  "currency": "USD",
+  "sizes": [
+   "S",
+   "M",
+   "L",
+   "XL",
+   "XXL"
+  ],
+  "position": 90,
+  "price_checked_at": "2026-11-30"
+ },
+ {
+  "sku": "rbr-tee-25",
+  "team": "RBR",
+  "category": "tee",
+  "name": "Red Bull Racing 2025 Team Set Up T-Shirt",
+  "price": "83.00",
+  "currency": "USD",
+  "sizes": [
+   "S",
+   "M",
+   "L",
+   "XL",
+   "XXL"
+  ],
+  "position": 100,
+  "price_checked_at": "2026-11-30"
+ },
+ {
+  "sku": "wil-tee-25",
+  "team": "WIL",
+  "category": "tee",
+  "name": "Williams Racing 2025 Team T-Shirt — Navy",
+  "price": "73.00",
+  "currency": "USD",
+  "sizes": [
+   "S",
+   "M",
+   "L",
+   "XL",
+   "XXL"
+  ],
+  "position": 110,
+  "price_checked_at": "2026-11-30"
+ },
+ {
+  "sku": "mer-tee-driver",
+  "team": "MER",
+  "category": "tee",
+  "name": "Mercedes-AMG Petronas adidas Authentic Team Driver T-Shirt — White",
+  "price": "139.00",
+  "currency": "USD",
+  "sizes": [
+   "S",
+   "M",
+   "L",
+   "XL",
+   "XXL"
+  ],
+  "position": 120,
+  "price_checked_at": "2026-11-30"
+ },
+ {
+  "sku": "rb-tee-hugo",
+  "team": "VCARB",
+  "category": "tee",
+  "name": "VCARB Hugo 2025 Team T-Shirt — White",
+  "price": "93.00",
+  "currency": "USD",
+  "sizes": [
+   "S",
+   "M",
+   "L",
+   "XL",
+   "XXL"
+  ],
+  "position": 130,
+  "price_checked_at": "2026-11-30"
+ },
+ {
+  "sku": "rbr-polo-25",
+  "team": "RBR",
+  "category": "polo",
+  "name": "Red Bull Racing 2025 Team Polo",
+  "price": "99.00",
+  "currency": "USD",
+  "sizes": [
+   "S",
+   "M",
+   "L",
+   "XL",
+   "XXL"
+  ],
+  "position": 140,
+  "price_checked_at": "2026-11-30"
+ },
+ {
+  "sku": "fer-polo-25",
+  "team": "FER",
+  "category": "polo",
+  "name": "Scuderia Ferrari 2025 Team Polo",
+  "price": "102.00",
+  "currency": "USD",
+  "sizes": [
+   "S",
+   "M",
+   "L",
+   "XL",
+   "XXL"
+  ],
+  "position": 150,
+  "price_checked_at": "2026-11-30"
+ },
+ {
+  "sku": "mer-polo-25",
+  "team": "MER",
+  "category": "polo",
+  "name": "Mercedes-AMG Petronas adidas F1 2025 Team Polo — White",
+  "price": "119.00",
+  "currency": "USD",
+  "sizes": [
+   "S",
+   "M",
+   "L",
+   "XL",
+   "XXL"
+  ],
+  "position": 160,
+  "price_checked_at": "2026-11-30"
+ },
+ {
+  "sku": "mcl-hood-25",
+  "team": "MCL",
+  "category": "hoodie",
+  "name": "McLaren 2025 Team Hooded Sweat — Unisex",
+  "price": "145.00",
+  "currency": "USD",
+  "sizes": [
+   "S",
+   "M",
+   "L",
+   "XL",
+   "XXL"
+  ],
+  "position": 170,
+  "price_checked_at": "2026-11-30"
+ },
+ {
+  "sku": "rbr-hood-25",
+  "team": "RBR",
+  "category": "hoodie",
+  "name": "Red Bull Racing 2025 Team Hoodie",
+  "price": "139.00",
+  "currency": "USD",
+  "sizes": [
+   "S",
+   "M",
+   "L",
+   "XL",
+   "XXL"
+  ],
+  "position": 180,
+  "price_checked_at": "2026-11-30"
+ },
+ {
+  "sku": "wil-hood-25",
+  "team": "WIL",
+  "category": "hoodie",
+  "name": "Williams Racing 2025 Team Hoodie",
+  "price": "127.00",
+  "currency": "USD",
+  "sizes": [
+   "S",
+   "M",
+   "L",
+   "XL",
+   "XXL"
+  ],
+  "position": 190,
+  "price_checked_at": "2026-11-30"
+ },
+ {
+  "sku": "alp-hood",
+  "team": "ALP",
+  "category": "hoodie",
+  "name": "Alpine F1 Essential Hoodie — Blue — Unisex",
+  "price": "92.00",
+  "currency": "USD",
+  "sizes": [
+   "S",
+   "M",
+   "L",
+   "XL",
+   "XXL"
+  ],
+  "position": 200,
+  "price_checked_at": "2026-11-30"
+ },
+ {
+  "sku": "rbr-jkt-wr",
+  "team": "RBR",
+  "category": "jacket",
+  "name": "Red Bull Racing 2025 Team Water Resistant Jacket — Unisex",
+  "price": "190.00",
+  "currency": "USD",
+  "sizes": [
+   "S",
+   "M",
+   "L",
+   "XL",
+   "XXL"
+  ],
+  "position": 210,
+  "price_checked_at": "2026-11-30"
+ },
+ {
+  "sku": "fer-jkt-monza",
+  "team": "FER",
+  "category": "jacket",
+  "name": "Scuderia Ferrari 2025 Team Special Edition Monza Jacket — Unisex",
+  "price": "237.00",
+  "currency": "USD",
+  "sizes": [
+   "S",
+   "M",
+   "L",
+   "XL",
+   "XXL"
+  ],
+  "position": 220,
+  "price_checked_at": "2026-11-30"
+ },
+ {
+  "sku": "mcl-gilet-25",
+  "team": "MCL",
+  "category": "jacket",
+  "name": "McLaren 2025 Team Hybrid Gilet — Unisex",
+  "price": "142.00",
+  "currency": "USD",
+  "sizes": [
+   "S",
+   "M",
+   "L",
+   "XL",
+   "XXL"
+  ],
+  "position": 230,
+  "price_checked_at": "2026-11-30"
+ },
+ {
+  "sku": "mcl-cup",
+  "team": "MCL",
+  "category": "acc",
+  "name": "McLaren Travel Coffee Cup",
+  "price": "35.00",
+  "currency": "USD",
+  "sizes": [],
+  "position": 240,
+  "price_checked_at": "2026-11-30"
+ },
+ {
+  "sku": "wil-helmet",
+  "team": "WIL",
+  "category": "acc",
+  "name": "Williams Racing Carlos Sainz 2025 1:5 Model Helmet",
+  "price": "62.00",
+  "currency": "USD",
+  "sizes": [],
+  "position": 250,
+  "price_checked_at": "2026-11-30"
+ }
+]
