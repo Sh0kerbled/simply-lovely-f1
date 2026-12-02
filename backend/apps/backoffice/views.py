@@ -11,8 +11,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.services import is_verified_staff
-from apps.f1data import services as f1
-from apps.f1data.models import Session
+from apps.f1data.models import Session, SourceSettings, busy
 from apps.analytics.services import report
 from apps.shop.models import Order, OrderItem, Product
 
@@ -164,9 +163,24 @@ class DataSeasonView(StaffView):
 class DataLoadView(StaffView):
     def post(self, request, pk):
         session = get_object_or_404(Session.objects.select_related("event"), pk=pk)
-        other = f1.busy()
+        other = busy()
         if other:
             return Response({"error": "busy", "message": f"Уже грузится {other}"}, status=status.HTTP_409_CONFLICT)
         args = ["ingest_session", str(session.event.year), str(session.event.round), session.kind]
         data.run_command(*args, *([] if request.data.get("telemetry", True) else ["--no-telemetry"]))
         return Response(status=status.HTTP_202_ACCEPTED)
+
+
+class DataSourcesView(StaffView):
+    """Какой источник (auto / fastf1 / openf1) использовать для календаря, результатов и телеметрии."""
+
+    def put(self, request):
+        new = {f: request.data[f] for f in SourceSettings.FIELDS if f in request.data}
+        bad = [f for f, v in new.items() if v not in SourceSettings.Source.values]
+        if bad:
+            return Response({"error": "bad_source", "fields": bad}, status=status.HTTP_400_BAD_REQUEST)
+        cfg = SourceSettings.get()
+        for f, v in new.items():
+            setattr(cfg, f, v)
+        cfg.save()
+        return Response(data.sources())

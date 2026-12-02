@@ -11,6 +11,7 @@ urlpatterns = [
     path("products/<int:pk>/", views.ProductDetailView.as_view(), name="bo-product"),
     path("products/<int:pk>/restore/", views.ProductRestoreView.as_view(), name="bo-product-restore"),
     path("data/", views.DataView.as_view(), name="bo-data"),
+    path("data/sources/", views.DataSourcesView.as_view(), name="bo-data-sources"),
     path("data/season/", views.DataSeasonView.as_view(), name="bo-data-season"),
     path("data/sessions/<int:pk>/load/", views.DataLoadView.as_view(), name="bo-data-load"),
     path("users/", views.UserListView.as_view(), name="bo-users"),

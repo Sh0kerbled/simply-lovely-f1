@@ -1,12 +1,19 @@
 /* «Данные F1»: календарь сезона и загрузка сессий из FastF1. Грузится одна сессия за раз, прогресс — шагами.
    Сама загрузка идёт на сервере отдельным процессом; здесь только запускаем и опрашиваем статус. */
 import { useCallback, useEffect, useState } from 'react'
-import { admin, ApiError, type F1Data, type F1Session } from '../api'
+import { admin, ApiError, type F1Data, type F1Session, type Source, type Sources } from '../api'
 import { Empty, Head, LoadError, Spin, stamp, type Toast } from './ui'
 
 const STATUS: Record<F1Session['status'], [string, string]> = {
   new: ['Не загружена', '#B5B5B1'], loading: ['Загружается', '#E0A84B'], loaded: ['Загружена', '#39D98A'], error: ['Ошибка', '#E5484D'],
 }
+const SRC: Record<string, string> = { fastf1: 'FastF1', openf1: 'OpenF1' }
+const SOURCE_ROWS: [keyof Sources, string][] = [['calendar', 'Календарь'], ['results', 'Результаты и круги'], ['telemetry', 'Телеметрия']]
+// откуда взята загруженная сессия: у старых загрузок источник не записан
+const origin = (s: F1Session) => !s.results_source ? (s.has_telemetry ? 'с телеметрией' : 'без телеметрии')
+  : !s.telemetry_source ? SRC[s.results_source] + ' · без телеметрии'
+  : s.telemetry_source === s.results_source ? SRC[s.results_source] + ' · с телеметрией'
+  : 'результаты ' + SRC[s.results_source] + ', телеметрия ' + SRC[s.telemetry_source]
 const FIRST_YEAR = 2018 // раньше FastF1 не отдаёт хронометраж и телеметрию
 const message = (e: unknown, fallback: string) => (e instanceof ApiError && (e.details as { message?: string } | null)?.message) || fallback
 
@@ -53,6 +60,13 @@ export default function DataF1({ toast }: { toast: Toast }) {
     }
   }
 
+  const setSource = async (key: keyof Sources, value: Source) => {
+    if (!data) return
+    const before = data.sources
+    setData({ ...data, sources: { ...before, [key]: value } }) // сразу показываем выбор, при ошибке вернём
+    try { await admin.setSources({ [key]: value }) } catch { setData((d) => d && { ...d, sources: before }); toast('Не удалось сохранить источник') }
+  }
+
   const season = async () => {
     setSeasonBusy(true)
     try { setData(await admin.loadSeason(pick)); toast('Календарь ' + pick + ' загружен') } catch (e) { toast(message(e, 'Не удалось загрузить календарь')) } finally { setSeasonBusy(false) }
@@ -71,8 +85,28 @@ export default function DataF1({ toast }: { toast: Toast }) {
 
   return (
     <div className="in">
-      <Head kicker="FastF1" title="Данные F1" />
-      <div style={{ marginTop: 24 }}>{seasonBar}</div>
+      <Head kicker="FastF1 и OpenF1" title="Данные F1" />
+      {data && (
+        <section aria-label="Источники данных" className="acard" style={{ marginTop: 24 }}>
+          <div className="card-h"><h2>Источник данных</h2><span className="label">действует на следующие загрузки</span></div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px 32px', marginTop: 12 }}>
+            {SOURCE_ROWS.map(([key, label]) => (
+              <div key={key}>
+                <div className="label" style={{ marginBottom: 6 }} id={'src-' + key}>{label}</div>
+                <div role="group" aria-labelledby={'src-' + key} className="segs">
+                  {(['auto', 'fastf1', 'openf1'] as Source[]).map((v) => (
+                    <button key={v} onClick={() => setSource(key, v)} aria-pressed={data.sources[key] === v} className={data.sources[key] === v ? 'on' : ''}>{v === 'auto' ? 'Авто' : SRC[v]}</button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="label" style={{ margin: '12px 0 0', maxWidth: 720 }}>
+            «Авто» — OpenF1 для сезонов 2023 и новее (лёгкий HTTP-запрос), FastF1 для 2018–2022. Источники можно смешивать, например результаты из OpenF1, а телеметрию из FastF1. При ошибке данные из другого источника не подставляются — выберите его сами и нажмите «Повторить». OpenF1 очки в результатах не отдаёт.
+          </p>
+        </section>
+      )}
+      <div style={{ marginTop: 16 }}>{seasonBar}</div>
       {err && <LoadError retry={() => load()} />}
       {data && !data.events.length && <div className="card" style={{ marginTop: 12, maxWidth: 640 }}>
         <Empty>В базе пока нет календаря. Выберите сезон и нажмите «Загрузить календарь» — это займёт несколько секунд. Потом можно грузить сессии по одной.</Empty></div>}
@@ -93,7 +127,7 @@ export default function DataF1({ toast }: { toast: Toast }) {
                     <td>
                       <span className="sdot"><span style={{ background: wait ? STATUS.loading[1] : color }} />{wait ? 'Запускаю…' : label}</span>
                       {s.status === 'loading' && s.step && <span className="label" style={{ display: 'block' }}>{s.step}</span>}
-                      {s.status === 'loaded' && <span className="label" style={{ display: 'block' }}>{s.has_telemetry ? 'с телеметрией' : 'без телеметрии'}</span>}
+                      {s.status === 'loaded' && <span className="label" style={{ display: 'block' }}>{origin(s)}</span>}
                       {s.status === 'error' && <span style={{ display: 'block', fontSize: 12, color: '#F2B8BA', maxWidth: 420 }}>{s.error}</span>}
                     </td>
                     <td style={{ textAlign: 'right' }}>

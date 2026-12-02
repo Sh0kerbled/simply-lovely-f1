@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 
 from apps.backoffice import data
-from apps.f1data.models import Event, Session
+from apps.f1data.models import Event, Session, SourceSettings
 
 pytestmark = pytest.mark.django_db
 
@@ -57,4 +57,28 @@ def test_season_validates_year(staff_client, spawned):
 def test_overview_shows_last_loaded_session(staff_client, race):
     assert staff_client.get("/api/admin/overview/").json()["last_ingest"] is None
     Session.objects.filter(pk=race.pk).update(status="loaded", loaded_at=datetime.now(timezone.utc))
-    assert staff_client.get("/api/admin/overview/").json()["last_ingest"]["name"] == "Monaco Grand Prix · Race"
+    assert staff_client.get("/api/admin/overview/").json()["last_ingest"]["name"] == "Monaco Grand Prix · Гонка"
+
+
+def test_sources_default_and_change(staff_client, race):
+    assert staff_client.get("/api/admin/data/").json()["sources"] == {"calendar": "auto", "results": "auto", "telemetry": "auto"}
+    r = staff_client.put("/api/admin/data/sources/", {"telemetry": "fastf1"}, content_type="application/json")
+    assert r.status_code == 200 and r.json() == {"calendar": "auto", "results": "auto", "telemetry": "fastf1"}
+    assert staff_client.get("/api/admin/data/").json()["sources"]["telemetry"] == "fastf1"
+
+
+def test_sources_rejects_unknown_value(staff_client):
+    bad = staff_client.put("/api/admin/data/sources/", {"results": "openf1", "calendar": "nope"}, content_type="application/json")
+    assert bad.status_code == 400 and bad.json()["fields"] == ["calendar"]
+    assert staff_client.get("/api/admin/data/").json()["sources"]["results"] == "auto"  # ничего не сохранилось
+
+
+def test_sources_requires_staff(client):
+    assert client.put("/api/admin/data/sources/", {"results": "fastf1"}, content_type="application/json").status_code == 403
+    assert SourceSettings.get().results == "auto"
+
+
+def test_session_row_shows_sources(staff_client, race):
+    Session.objects.filter(pk=race.pk).update(status="loaded", results_source="openf1", telemetry_source="fastf1")
+    row = [s for s in staff_client.get("/api/admin/data/").json()["events"][0]["sessions"] if s["kind"] == "R"][0]
+    assert (row["results_source"], row["telemetry_source"]) == ("openf1", "fastf1")

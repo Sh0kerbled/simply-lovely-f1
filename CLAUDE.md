@@ -18,7 +18,7 @@ Fullstack-проект по Формуле 1 (развитие идеи Paddock 
 | Слой | Выбор | Статус |
 |---|---|---|
 | Backend | Python 3.12, Django 5.2 + Django REST Framework | ✅ |
-| Данные F1 | FastF1 (основной), OpenF1 (дополнительно: team radio, intervals и т.п.) | ✅ |
+| Данные F1 | FastF1 и OpenF1 — оба загружают в одни таблицы, источник по типу данных переключается в админке (Авто: OpenF1 для 2023+) | ✅ |
 | БД | PostgreSQL 16 (тесты — SQLite в памяти по умолчанию) | ✅ |
 | Фоновые задачи | Django management commands (+ cron); Celery только если реально понадобится | ✅ |
 | Кэш | FastF1 cache на диске; Django cache (Redis — опционально) | ✅ |
@@ -41,7 +41,7 @@ Fullstack-проект по Формуле 1 (развитие идеи Paddock 
 
 **OpenF1** — `https://api.openf1.org/v1/`
 - История с 2023 г. бесплатно без ключа; live — только платно → live не используем.
-- Использовать для того, чего нет/неудобно в FastF1 (team_radio, intervals и т.д.). Лимиты free-tier уточнить (≈3 req/s).
+- **Второй источник загрузки** (`f1data/openf1.py`): календарь, результаты, круги, телеметрия. Данных раньше 2023 нет. Очков в результатах нет. Лимит запросов — клиент держит паузу 0,4 с и повторяет при 429. Также годится для team_radio, intervals.
 
 **«Живой» режим** = replay: фронт проигрывает сохранённые позиции/телеметрию по таймлайну. Данные отдаются чанками по времени, не всей сессией.
 
@@ -54,7 +54,7 @@ Fullstack-проект по Формуле 1 (развитие идеи Paddock 
 ```
 /backend
   /config              — settings (base/dev/prod/test), urls, wsgi
-  /apps/f1data         — модели Event/Session/Driver/Result/Lap/LapTelemetry, transform.py (чистый), services.py (ingest), команды ingest_season / ingest_session; API — M2
+  /apps/f1data         — модели Event/Session/Driver/Result/Lap/LapTelemetry, transform.py (чистый), services.py (ingest), openf1.py (второй источник), команды ingest_season / ingest_session; API — M2
   /apps/shop           — товары (фото, мягкое удаление), заказы + история статусов, services.place_order, API, seed_shop
   /apps/accounts       — /api/auth/: session, вход в админку (пароль → 2FA), сброс пароля; totp.py, setup_2fa
   /apps/analytics      — PageView, маячок /api/track/, services.report(days)
@@ -84,8 +84,8 @@ docker compose exec backend ruff check . && docker compose exec backend ruff for
 docker compose exec backend python manage.py makemigrations
 docker compose exec backend python manage.py createsuperuser      # вход: http://localhost:5173/admin/login
 docker compose exec backend python manage.py setup_2fa you@mail.kz # секрет для приложения + 10 резервных кодов
-docker compose exec backend python manage.py ingest_season 2025            
-docker compose exec backend python manage.py ingest_session 2025 Monaco R  
+docker compose exec backend python manage.py ingest_season 2025 [--source openf1]
+docker compose exec backend python manage.py ingest_session 2025 Monaco R [--no-telemetry] [--results-source openf1] [--telemetry-source fastf1]
 docker compose exec frontend npm run typecheck
 docker compose build backend                       # после изменения requirements*.txt
 ```
@@ -203,7 +203,7 @@ docker compose build backend                       # после изменени
   - **Аналитика:** период 7/30/90 дней со сравнением с прошлым периодом. Посетители, просмотры, страниц за визит, «сейчас на сайте» (5 мин). График по дням (посетители **или** просмотры) с отметками гонок из календаря, подсказка, стрелки с клавиатуры, «Данные таблицей». Популярные страницы, источники, устройства, язык, часы (Астана), путь к заказу (магазин → корзина → заказ). «Что смотрят в телеметрии» — пустое состояние до M1.
   - **Заказы:** поиск, фильтр по статусу; шторка с составом (цена на момент заказа), сменой статуса (кнопка неактивна без изменений) и историей. Покупатель «Гость», пока нет регистрации (M4).
   - **Товары:** таблица с поиском и фильтром по команде, переключатель «Витрина». Форма в шторке: фото (до 5 МБ), название, команда, категория, цена US$ с подсказкой в ₸, остаток, размеры / «Один размер», источник цены (https), «Показывать в магазине». Ошибки у полей + сводка сверху. Удаление — подтверждение + «Вернуть».
-  - **Данные F1:** выбор сезона → «Загрузить календарь» → таблица сессий (статус, шаг, ошибка) с кнопкой «Загрузить / Обновить / Повторить» и галкой «с телеметрией». Грузится одна сессия за раз, процессом `manage.py ingest_session` (не в запросе). Фото пилотов — позже.
+  - **Данные F1:** сверху три переключателя источника (календарь / результаты и круги / телеметрия: Авто, FastF1, OpenF1), хранятся в БД; при ошибке источник не подменяется. Дальше выбор сезона → «Загрузить календарь» → таблица сессий (статус, шаг, ошибка) с кнопкой «Загрузить / Обновить / Повторить» и галкой «с телеметрией». Грузится одна сессия за раз, процессом `manage.py ingest_session` (не в запросе). Фото пилотов — позже.
   - **Пользователи:** переключатель доступа к админке; себе снять нельзя; менять может только superuser.
 - **Вход в админку** (`/admin/login`, макет `AdminLoginU.dc.html`). Фон — трасса из «Повторов» с одним медленно едущим болидом (есть пауза; при reduced-motion скрыт).
   - Email + пароль (показать/скрыть, Caps Lock, «Запомнить меня на 2 недели»). Вставка не блокируется, `autocomplete` для менеджеров паролей.

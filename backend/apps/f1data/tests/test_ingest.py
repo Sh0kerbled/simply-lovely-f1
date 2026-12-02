@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from apps.f1data import services
+from apps.f1data import services, transform
 from apps.f1data.models import Driver, Event, Lap, LapTelemetry, Result, Session
 from apps.f1data.services import IngestError, Loaded
 
@@ -35,26 +35,27 @@ def fake_loader(telemetry_rows=True):
         ])
         tel = pd.DataFrame({"Time": [TD(seconds=i * 0.25) for i in range(12)], "Distance": [i * 20.0 for i in range(12)], "Speed": [250.0] * 12,
                             "Throttle": [100.0] * 12, "Brake": [False] * 12, "nGear": [8.0] * 12, "RPM": [11000.0] * 12, "DRS": [0] * 12})
-        rows = [(d, n, tel) for d in ("NOR", "PIA") for n in (1, 2)] if telemetry and telemetry_rows else []
-        return Loaded(results, laps, iter(rows))
+        block = transform.telemetry_block(tel)
+        rows = [(d, n, block) for d in ("NOR", "PIA") for n in (1, 2)] if telemetry and telemetry_rows else []
+        return Loaded(transform.result_rows(results), transform.lap_rows(laps), iter(rows))
     return load
 
 
 def race():
-    services.ingest_season(2025, schedule())
+    services.ingest_season(2025, rows=transform.schedule_rows(schedule()))
     return services.find_session(2025, "monaco", "r")
 
 
 def test_season_is_idempotent_and_keeps_status():
-    assert services.ingest_season(2025, schedule()) == 2
+    assert services.ingest_season(2025, rows=transform.schedule_rows(schedule())) == 2
     Session.objects.filter(kind="R", event__round=6).update(status="loaded")
-    services.ingest_season(2025, schedule())
+    services.ingest_season(2025, rows=transform.schedule_rows(schedule()))
     assert Event.objects.count() == 2 and Session.objects.count() == 6
     assert Session.objects.get(kind="R", event__round=6).status == "loaded"
 
 
 def test_find_session_errors():
-    services.ingest_season(2025, schedule())
+    services.ingest_season(2025, rows=transform.schedule_rows(schedule()))
     assert services.find_session(2025, "6", "Q").kind == "Q"
     for args, text in [((2025, "grand prix", "R"), "несколько"), ((2025, "Belgium", "R"), "не найден"), ((2025, "monaco", "XX"), "Неизвестная"), ((2025, "monaco", "S"), "нет сессии")]:
         with pytest.raises(IngestError, match=text):

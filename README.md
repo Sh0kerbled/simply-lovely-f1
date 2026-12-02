@@ -23,7 +23,7 @@ docker compose up --build            # первый раз ~2–3 мин: обр
 ```powershell
 docker compose exec backend python manage.py createsuperuser          # сотрудник для /admin
 docker compose exec backend python manage.py setup_2fa you@mail.kz    # 2FA: секрет для Google Authenticator + 10 резервных кодов
-docker compose exec backend python manage.py ingest_season 2025            # календарь сезона (FastF1, нужен интернет)
+docker compose exec backend python manage.py ingest_season 2025 [--source openf1]   # календарь сезона (нужен интернет)
 docker compose exec backend python manage.py ingest_session 2025 Monaco R   # результаты, круги, телеметрия (минуты; --no-telemetry — быстро)
 docker compose exec backend pytest
 docker compose exec backend ruff check .

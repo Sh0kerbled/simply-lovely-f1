@@ -1,37 +1,39 @@
-"""Загрузка данных F1 в БД.
+"""Загрузка данных F1 в БД из двух источников: FastF1 и OpenF1 (какой — решает SourceSettings, меняется в админке).
 
-FastF1 тяжёлый (память, минуты работы), поэтому: импортируется только в `_load_fastf1`, вызывается
-только из management-команд, а из админки запускается отдельным процессом (см. backoffice.data).
+Оба источника приводятся к одному виду — строкам-словарям (см. `Loaded`), дальше сохранение общее.
+FastF1 тяжёлый (память, минуты работы), поэтому импортируется только внутри `_FastF1`, а из админки загрузка
+запускается отдельным процессом (см. backoffice.data). Источник можно взять разный для календаря, результатов и телеметрии.
 Загрузчик подменяется в тестах (`loader=`), чтобы не ходить в сеть.
 """
 
+import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from datetime import UTC, datetime, time
 
-import pandas as pd
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from . import transform
-from .models import Driver, Event, Lap, LapTelemetry, Result, Session
+from . import openf1
+from .errors import IngestError
+from .models import Driver, Event, Lap, LapTelemetry, Result, Session, SourceSettings, busy
 
 CHUNK = 200  # кругов телеметрии за одну запись в БД
-
-
-class IngestError(Exception):
-    """Понятная человеку причина, по которой загрузка не началась или не удалась."""
+Step = Callable[[str], None]
 
 
 @dataclass
 class Loaded:
-    results: pd.DataFrame
-    laps: pd.DataFrame
-    telemetry: Iterable[tuple[str, int, pd.DataFrame | None]]  # (код пилота, номер круга, телеметрия)
+    """Результат загрузки в общем для обоих источников виде (поля — как в transform.result_rows / lap_rows / telemetry_block)."""
+
+    results: list[dict]
+    laps: list[dict]
+    telemetry: Iterable[tuple[str, int, dict]]  # (код пилота, номер круга, блок)
 
 
-Loader = Callable[[Session, bool, Callable[[str], None]], Loaded]
+Loader = Callable[[Session, bool, Step], Loaded]
 
 
 def _fastf1():
@@ -42,11 +44,16 @@ def _fastf1():
     return fastf1
 
 
-def ingest_season(year: int, schedule: pd.DataFrame | None = None) -> int:
+def ingest_season(year: int, *, source: str | None = None, rows: list[dict] | None = None) -> int:
     """Календарь сезона: этапы и их сессии (статус сессий не трогаем). Возвращает число этапов."""
-    if schedule is None:
-        schedule = _fastf1().get_event_schedule(year, include_testing=False)
-    rows = transform.schedule_rows(schedule)
+    if rows is None:
+        source = source or SourceSettings.get().resolve("calendar", year)
+        if source == "openf1":
+            rows = openf1.calendar_rows(openf1.Client(), year)
+        else:
+            from . import transform  # noqa: PLC0415
+
+            rows = transform.schedule_rows(_fastf1().get_event_schedule(year, include_testing=False))
     with transaction.atomic():
         for r in rows:
             event, _ = Event.objects.update_or_create(
@@ -82,12 +89,6 @@ def _set(session: Session, **fields) -> None:
     Session.objects.filter(pk=session.pk).update(**fields)  # вне общей транзакции — чтобы прогресс был виден из админки
 
 
-def busy(exclude: int | None = None) -> Session | None:
-    """Сессия, которая прямо сейчас грузится (зависшие — «Загружается» слишком долго — не считаются)."""
-    qs = Session.objects.filter(status=Session.Status.LOADING).select_related("event")
-    return next((o for o in qs.exclude(pk=exclude) if not o.is_stale()), None)
-
-
 def claim(session: Session) -> None:
     """Занять загрузку: одновременно грузится только одна сессия (FastF1 ест много памяти)."""
     with transaction.atomic():
@@ -101,36 +102,127 @@ def claim(session: Session) -> None:
         Session.objects.filter(pk=s.pk).update(status=Session.Status.LOADING, step="Запуск", error="", started_at=timezone.now())
 
 
-def _load_fastf1(session: Session, telemetry: bool, step: Callable[[str], None]) -> Loaded:
-    ff1 = _fastf1()
-    step("Скачиваю данные FastF1 (первый раз долго)")
-    ses = ff1.get_session(session.event.year, session.event.round, session.name)
-    ses.load(laps=True, telemetry=telemetry, weather=False, messages=True)
+class _Tail(logging.Handler):
+    """FastF1 не бросает ошибку, если часть данных не скачалась, — только пишет в лог. Собираем эти записи, чтобы показать причину."""
 
-    def tel():
-        for _, lap in ses.laps.iterlaps():
-            if pd.isna(lap["LapTime"]):
-                continue
+    def __init__(self):
+        super().__init__(logging.DEBUG)
+        self.lines: list[str] = []
+
+    def emit(self, record):
+        if record.levelno >= logging.WARNING or record.exc_info:
+            err = f" ({record.exc_info[1]!r})" if record.exc_info else ""
+            self.lines.append(record.getMessage() + err)
+
+
+class _FastF1:
+    """Одна загрузка FastF1 на сессию: результаты, круги и телеметрия берутся из одного объекта."""
+
+    def __init__(self, session: Session, telemetry: bool, step: Step):
+        self.session, self.want_telemetry, self.step, self._ses = session, telemetry, step, None
+
+    def _load(self):
+        if self._ses is None:
+            from fastf1.exceptions import DataNotLoadedError  # noqa: PLC0415
+
+            ff1 = _fastf1()
+            self.step("FastF1: скачиваю данные (первый раз долго)")
+            tail, log = _Tail(), logging.getLogger("fastf1")
+            log.addHandler(tail)
             try:
-                yield lap["Driver"], int(lap["LapNumber"]), lap.get_telemetry()
-            except Exception:  # noqa: BLE001 — у отдельных кругов телеметрии может не быть
-                continue
+                ses = ff1.get_session(self.session.event.year, self.session.event.round, self.session.name)
+                ses.load(laps=True, telemetry=self.want_telemetry, weather=False, messages=True)
+                ses.results, ses.laps  # noqa: B018 — если часть данных не скачалась, тут DataNotLoadedError
+                self._ses = ses
+            except DataNotLoadedError as e:
+                why = "; ".join(dict.fromkeys(tail.lines))[-350:] or str(e).splitlines()[0]
+                raise IngestError(f"FastF1 не отдал данные: {why}") from e
+            finally:
+                log.removeHandler(tail)
+        return self._ses
 
-    return Loaded(ses.results, ses.laps, tel() if telemetry else iter(()))
+    def core(self) -> tuple[list[dict], list[dict]]:
+        from . import transform  # noqa: PLC0415
+
+        ses = self._load()
+        return transform.result_rows(ses.results), transform.lap_rows(ses.laps)
+
+    def telemetry(self) -> Iterable[tuple[str, int, dict]]:
+        ses = self._load()  # грузим сразу, а не при первом круге: ошибка должна прийти до сохранения результатов
+
+        def blocks():
+            from . import transform  # noqa: PLC0415
+
+            for _, lap in ses.laps.iterlaps():
+                if transform.clean(lap["LapTime"]) is None:
+                    continue
+                try:
+                    block = transform.telemetry_block(lap.get_telemetry())
+                except Exception:  # noqa: BLE001 — у отдельных кругов телеметрии может не быть
+                    continue
+                if block:
+                    yield lap["Driver"], int(lap["LapNumber"]), block
+
+        return blocks()
 
 
-def ingest_session(session: Session, *, telemetry: bool = True, loader: Loader | None = None) -> None:
+class _OpenF1:
+    def __init__(self, session: Session, step: Step):
+        self.session, self.step, self.client, self._data = session, step, openf1.Client(), None
+
+    def _prepare(self):
+        if self._data is None:
+            ev = self.session.event
+            near = self.session.starts_at or datetime.combine(ev.date, time(12), UTC)
+            self.step("OpenF1: ищу сессию")
+            key = openf1.find_session(self.client, ev.year, self.session.kind, near)["session_key"]
+            self.step("OpenF1: результаты и круги")
+            self._data = (key, *openf1.core(self.client, key))
+        return self._data
+
+    def core(self) -> tuple[list[dict], list[dict]]:
+        _, results, laps, _, _ = self._prepare()
+        return results, laps
+
+    def telemetry(self) -> Iterable[tuple[str, int, dict]]:
+        key, _, _, windows, _ = self._prepare()
+        return openf1.telemetry(self.client, key, windows, self.step)
+
+
+def make_loader(results_source: str, telemetry_source: str) -> Loader:
+    def load(session: Session, telemetry: bool, step: Step) -> Loaded:
+        made: dict[str, _FastF1 | _OpenF1] = {}
+
+        def source(name: str):
+            if name not in made:
+                made[name] = _FastF1(session, telemetry and telemetry_source == "fastf1", step) if name == "fastf1" else _OpenF1(session, step)
+            return made[name]
+
+        results, laps = source(results_source).core()
+        return Loaded(results, laps, source(telemetry_source).telemetry() if telemetry else iter(()))
+
+    return load
+
+
+def ingest_session(
+    session: Session, *, telemetry: bool = True, results_source: str | None = None, telemetry_source: str | None = None, loader: Loader | None = None
+) -> None:
     """Загрузить одну сессию. Ошибка записывается в Session.error и пробрасывается дальше."""
     claim(session)
     step = lambda text: _set(session, step=text)  # noqa: E731
     try:
-        data = (loader or _load_fastf1)(session, telemetry, step)
+        cfg, year = SourceSettings.get(), session.event.year
+        rs, ts = results_source or cfg.resolve("results", year), telemetry_source or cfg.resolve("telemetry", year)
+        data = (loader or make_loader(rs, ts))(session, telemetry, step)
         step("Сохраняю результаты и круги")
         laps = _save_core(session, data)
-        n = _save_telemetry(session, data.telemetry, laps, step) if telemetry else 0
-        _set(session, status=Session.Status.LOADED, step="", loaded_at=timezone.now(), has_telemetry=n > 0)
+        n = _save_telemetry(data.telemetry, laps, step) if telemetry else 0
+        _set(session, status=Session.Status.LOADED, step="", loaded_at=timezone.now(), has_telemetry=n > 0, results_source=rs, telemetry_source=ts if n else "")
     except MemoryError:
         _fail(session, "Не хватило памяти. Загрузите без телеметрии (--no-telemetry) или дайте Docker больше RAM.")
+        raise
+    except IngestError as e:
+        _fail(session, str(e)[:500])  # текст уже написан для человека
         raise
     except Exception as e:  # noqa: BLE001
         _fail(session, f"{type(e).__name__}: {e}"[:500])
@@ -148,14 +240,16 @@ def _save_core(session: Session, data: Loaded) -> dict[tuple[str, int], int]:
         session.laps.all().delete()  # телеметрия уходит каскадом
         drivers: dict[str, Driver] = {}
         results = []
-        for r in transform.result_rows(data.results):
+        for r in data.results:
+            r = dict(r)  # noqa: PLW2901 — ниже вынимаем поля, исходные строки не трогаем
             d = r.pop("driver")
             drivers[d["abbr"]], _ = Driver.objects.update_or_create(abbr=d["abbr"], defaults={k: v for k, v in d.items() if k != "abbr"})
             results.append(Result(session=session, driver=drivers[d["abbr"]], **r))
         Result.objects.bulk_create(results)
 
         laps = []
-        for r in transform.lap_rows(data.laps):
+        for r in data.laps:
+            r = dict(r)  # noqa: PLW2901
             abbr = r.pop("abbr")
             if abbr not in drivers:
                 drivers[abbr], _ = Driver.objects.get_or_create(abbr=abbr, defaults={"full_name": abbr})
@@ -164,21 +258,21 @@ def _save_core(session: Session, data: Loaded) -> dict[tuple[str, int], int]:
         return {(abbr, n): pk for pk, abbr, n in Lap.objects.filter(session=session).values_list("pk", "driver__abbr", "number")}
 
 
-def _save_telemetry(session: Session, items, lap_ids: dict[tuple[str, int], int], step: Callable[[str], None]) -> int:
+def _save_telemetry(items: Iterable[tuple[str, int, dict]], lap_ids: dict[tuple[str, int], int], step: Step) -> int:
     done, chunk = 0, []
 
     def flush():
         LapTelemetry.objects.bulk_create(chunk)
         chunk.clear()
 
-    for abbr, number, tel in items:
-        pk, block = lap_ids.get((abbr, number)), transform.telemetry_block(tel)
-        if pk is None or block is None:
+    for abbr, number, block in items:
+        pk = lap_ids.get((abbr, number))
+        if pk is None:
             continue
         chunk.append(LapTelemetry(lap_id=pk, data=block))
         done += 1
         if len(chunk) >= CHUNK:
             flush()
-            step(f"Телеметрия: {done} из {len(lap_ids)} кругов")
+            step(f"Телеметрия: сохранено {done} из {len(lap_ids)} кругов")
     flush()
     return done

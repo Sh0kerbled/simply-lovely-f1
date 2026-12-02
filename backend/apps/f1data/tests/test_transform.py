@@ -25,7 +25,7 @@ def test_schedule_skips_testing_and_unknown_sessions():
     rows = t.schedule_rows(df)
     assert [r["round"] for r in rows] == [6]
     assert [s["kind"] for s in rows[0]["sessions"]] == ["FP1", "FP2", "FP3", "Q", "R"]
-    assert str(rows[0]["date"]) == "2025-05-25" and rows[0]["sessions"][4]["starts_at"].hour == 13
+    assert str(rows[0]["date"]) == "2025-05-25" and rows[0]["sessions"][4]["starts_at"].hour == 13 and rows[0]["sessions"][4]["starts_at"].utcoffset().total_seconds() == 0
 
 
 def test_results():

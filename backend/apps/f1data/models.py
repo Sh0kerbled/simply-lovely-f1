@@ -50,6 +50,8 @@ class Session(models.Model):
     started_at = models.DateTimeField("загрузка началась", null=True, blank=True)
     loaded_at = models.DateTimeField(null=True, blank=True)
     has_telemetry = models.BooleanField(default=False)
+    results_source = models.CharField("откуда результаты и круги", max_length=7, blank=True)
+    telemetry_source = models.CharField("откуда телеметрия", max_length=7, blank=True)
 
     class Meta:
         ordering = ["event__year", "event__round", "starts_at"]
@@ -133,3 +135,36 @@ class LapTelemetry(models.Model):
 
     lap = models.OneToOneField(Lap, on_delete=models.CASCADE, related_name="telemetry")
     data = models.JSONField()
+
+
+def busy(exclude: int | None = None) -> Session | None:
+    """Сессия, которая прямо сейчас грузится (зависшие — «Загружается» слишком долго — не считаются)."""
+    qs = Session.objects.filter(status=Session.Status.LOADING).select_related("event")
+    return next((o for o in qs.exclude(pk=exclude) if not o.is_stale()), None)
+
+
+class SourceSettings(models.Model):
+    """Какой источник использовать для каждого типа данных (единственная строка, pk=1)."""
+
+    class Source(models.TextChoices):
+        AUTO = "auto", "Авто"
+        FASTF1 = "fastf1", "FastF1"
+        OPENF1 = "openf1", "OpenF1"
+
+    OPENF1_FROM = 2023  # раньше OpenF1 данных нет
+    FIELDS = ("calendar", "results", "telemetry")
+
+    calendar = models.CharField(max_length=7, choices=Source.choices, default=Source.AUTO)
+    results = models.CharField("результаты и круги", max_length=7, choices=Source.choices, default=Source.AUTO)
+    telemetry = models.CharField(max_length=7, choices=Source.choices, default=Source.AUTO)
+
+    @classmethod
+    def get(cls) -> "SourceSettings":
+        return cls.objects.get_or_create(pk=1)[0]
+
+    def resolve(self, field: str, year: int) -> str:
+        """«Авто» → OpenF1 для 2023+, FastF1 для старых сезонов."""
+        value = getattr(self, field)
+        if value != self.Source.AUTO:
+            return value
+        return self.Source.OPENF1.value if year >= self.OPENF1_FROM else self.Source.FASTF1.value

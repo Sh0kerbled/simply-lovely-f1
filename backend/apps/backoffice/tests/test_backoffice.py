@@ -59,7 +59,7 @@ def test_product_validation(staff_client, bad, field):
 
 def test_soft_delete_and_restore(staff_client, client, cap):
     assert staff_client.delete(f"/api/admin/products/{cap.pk}/").status_code == 204
-    assert [p["sku"] for p in client.get("/api/shop/products/").json()] == []
+    assert [p["sku"] for p in client.get("/api/shop/products/").json()["results"]] == []
     assert staff_client.post(f"/api/admin/products/{cap.pk}/restore/").status_code == 200
     assert Product.objects.get(pk=cap.pk).deleted_at is None
 

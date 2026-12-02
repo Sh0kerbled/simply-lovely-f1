@@ -3,19 +3,11 @@
 Пустые значения в pandas бывают трёх видов (None, NaN, NaT), поэтому всё проходит через `clean()`.
 """
 
+from datetime import UTC
+
 import pandas as pd
 
-# Названия сессий у FastF1 → наш код. Testing и неизвестные пропускаем.
-KINDS = {
-    "Practice 1": "FP1",
-    "Practice 2": "FP2",
-    "Practice 3": "FP3",
-    "Sprint Shootout": "SQ",
-    "Sprint Qualifying": "SQ",
-    "Sprint": "S",
-    "Qualifying": "Q",
-    "Race": "R",
-}
+from .kinds import KINDS
 
 
 def clean(v):
@@ -50,7 +42,7 @@ def schedule_rows(df) -> list[dict]:
             kind = KINDS.get(text(r.get(f"Session{i}")))
             if kind:
                 when = clean(r.get(f"Session{i}DateUtc"))
-                sessions.append({"kind": kind, "name": text(r[f"Session{i}"]), "starts_at": None if when is None else when.to_pydatetime()})
+                sessions.append({"kind": kind, "name": text(r[f"Session{i}"]), "starts_at": None if when is None else when.to_pydatetime().replace(tzinfo=UTC)})  # DateUtc в FastF1 — наивное UTC
         out.append({
             "round": num(r["RoundNumber"]),
             "name": text(r["EventName"]),

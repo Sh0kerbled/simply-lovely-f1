@@ -79,9 +79,11 @@ export interface Report {
 }
 export interface F1Session {
   id: number; kind: string; label: string; starts_at: string | null; status: 'new' | 'loading' | 'loaded' | 'error'
-  step: string; error: string; has_telemetry: boolean; loaded_at: string | null
+  step: string; error: string; has_telemetry: boolean; loaded_at: string | null; results_source: string; telemetry_source: string
 }
-export interface F1Data { years: number[]; year: number | null; events: { round: number; name: string; date: string; sessions: F1Session[] }[] }
+export type Source = 'auto' | 'fastf1' | 'openf1'
+export type Sources = Record<'calendar' | 'results' | 'telemetry', Source>
+export interface F1Data { sources: Sources; years: number[]; year: number | null; events: { round: number; name: string; date: string; sessions: F1Session[] }[] }
 export type LoginStep = { step: 'otp'; email: string } | ({ step: 'done' } & Me)
 
 export const admin = {
@@ -101,6 +103,7 @@ export const admin = {
   deleteProduct: (id: number) => send<null>(`/api/admin/products/${id}/`, 'DELETE'),
   restoreProduct: (id: number) => send<AdminProduct>(`/api/admin/products/${id}/restore/`, 'POST'),
   data: (year?: number) => request<F1Data>('/api/admin/data/' + (year ? '?year=' + year : '')),
+  setSources: (s: Partial<Sources>) => send<Sources>('/api/admin/data/sources/', 'PUT', s),
   loadSeason: (year: number) => send<F1Data>('/api/admin/data/season/', 'POST', { year }),
   loadSession: (id: number, telemetry: boolean) => send<null>(`/api/admin/data/sessions/${id}/load/`, 'POST', { telemetry }),
   users: () => request<{ me: number; can_edit: boolean; results: AdminUser[] }>('/api/admin/users/'),
