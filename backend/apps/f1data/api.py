@@ -183,6 +183,7 @@ class ReplayView(APIView):
             for d, laps in by_driver.items()
         }
         t0 = min((b[0] for b in raw.values() if b), default=0.0)  # старт гонки = самое раннее начало первого круга
+        tracks = {t.driver_id: t for t in s.tracks.all()} if starts else {}  # без времени начала кругов не совместить
         cars = []
         for r in results:
             laps = by_driver.get(r.driver_id, [])
@@ -192,6 +193,8 @@ class ReplayView(APIView):
                 "b": [round(x - t0, 3) for x in raw.get(r.driver_id, [])],
                 "pits": [x.number for x in laps if x.pit_in],
                 "tyres": "".join((x.compound[:1] or "?") for x in laps),
+                # траектория: s — секунда гонки первой точки, дальше по точке в секунду
+                "xy": {"s": round(tr.start.timestamp() - zero - t0, 3), **tr.data} if (tr := tracks.get(r.driver_id)) else None,
             })
         return Response({**session_dict(s), "event": {"year": s.event.year, "round": s.event.round, "name": s.event.name, "location": s.event.location,
                                                          "country": s.event.country, "date": s.event.date},

@@ -18,7 +18,7 @@ from django.utils import timezone
 
 from . import openf1
 from .errors import IngestError
-from .models import Driver, Event, Lap, LapTelemetry, Result, Session, SourceSettings, busy
+from .models import CarTrack, Driver, Event, Lap, LapTelemetry, Result, Session, SourceSettings, busy
 
 CHUNK = 200  # кругов телеметрии за одну запись в БД
 Step = Callable[[str], None]
@@ -31,6 +31,7 @@ class Loaded:
     results: list[dict]
     laps: list[dict]
     telemetry: Iterable[tuple[str, int, dict]]  # (код пилота, номер круга, блок)
+    tracks: Callable[[], list] = list  # вызывается ПОСЛЕ телеметрии: [(код пилота, start, x[], y[])]
 
 
 Loader = Callable[[Session, bool, Step], Loaded]
@@ -166,9 +167,28 @@ class _FastF1:
         return blocks()
 
 
+    def tracks(self) -> list:
+        """Траектории из pos_data. FastF1 отдаёт координаты только вместе с телеметрией — без неё пусто."""
+        if not self.want_telemetry:
+            return []
+        from . import transform  # noqa: PLC0415
+        from .tracks import per_second  # noqa: PLC0415
+        ses, out = self._load(), []
+        abbr = {str(r["DriverNumber"]): r["Abbreviation"] for _, r in ses.results.iterrows()}
+        for num, pos in ses.pos_data.items():
+            if str(num) not in abbr:
+                continue
+            pos = pos[(pos["X"] != 0) | (pos["Y"] != 0)]
+            t = per_second([(transform.utc(d), x, y) for d, x, y in zip(pos["Date"], pos["X"], pos["Y"], strict=True)])
+            if t:
+                out.append((abbr[str(num)], *t))
+        return out
+
+
 class _OpenF1:
     def __init__(self, session: Session, step: Step):
         self.session, self.step, self.client, self._data = session, step, openf1.Client(), None
+        self._tracks: list | None = None  # заполняется по ходу телеметрии
 
     def _prepare(self):
         if self._data is None:
@@ -186,7 +206,14 @@ class _OpenF1:
 
     def telemetry(self) -> Iterable[tuple[str, int, dict]]:
         key, _, _, windows, _ = self._prepare()
-        return openf1.telemetry(self.client, key, windows, self.step)
+        self._tracks = []
+        return openf1.telemetry(self.client, key, windows, self.step, self._tracks)
+
+    def tracks(self) -> list:
+        if self._tracks is not None:
+            return self._tracks
+        key, _, _, windows, _ = self._prepare()
+        return openf1.tracks(self.client, key, windows, self.step)
 
 
 def make_loader(results_source: str, telemetry_source: str) -> Loader:
@@ -199,7 +226,9 @@ def make_loader(results_source: str, telemetry_source: str) -> Loader:
             return made[name]
 
         results, laps = source(results_source).core()
-        return Loaded(results, laps, source(telemetry_source).telemetry() if telemetry else iter(()))
+        tel = source(telemetry_source)
+        race = session.kind in (Session.Kind.R, Session.Kind.S)  # траектории нужны только повтору гонки
+        return Loaded(results, laps, tel.telemetry() if telemetry else iter(()), tel.tracks if race else list)
 
     return load
 
@@ -217,6 +246,7 @@ def ingest_session(
         step("Сохраняю результаты и круги")
         laps = _save_core(session, data)
         n = _save_telemetry(data.telemetry, laps, step) if telemetry else 0
+        _save_tracks(session, data.tracks())
         _set(session, status=Session.Status.LOADED, step="", loaded_at=timezone.now(), has_telemetry=n > 0, results_source=rs, telemetry_source=ts if n else "")
     except MemoryError:
         _fail(session, "Не хватило памяти. Загрузите без телеметрии (--no-telemetry) или дайте Docker больше RAM.")
@@ -238,6 +268,7 @@ def _save_core(session: Session, data: Loaded) -> dict[tuple[str, int], int]:
     with transaction.atomic():
         session.results.all().delete()
         session.laps.all().delete()  # телеметрия уходит каскадом
+        session.tracks.all().delete()
         drivers: dict[str, Driver] = {}
         results = []
         for r in data.results:
@@ -276,3 +307,10 @@ def _save_telemetry(items: Iterable[tuple[str, int, dict]], lap_ids: dict[tuple[
             step(f"Телеметрия: сохранено {done} из {len(lap_ids)} кругов")
     flush()
     return done
+
+
+def _save_tracks(session: Session, items: list) -> None:
+    drivers = {d.abbr: d for d in Driver.objects.filter(abbr__in=[i[0] for i in items])}
+    CarTrack.objects.bulk_create(
+        [CarTrack(session=session, driver=drivers[a], start=start, data={"x": xs, "y": ys}) for a, start, xs, ys in items if a in drivers]
+    )

@@ -154,3 +154,14 @@ def test_http_failure_raises_readable_error(monkeypatch):
     monkeypatch.setattr(openf1.time, "sleep", lambda s: None)
     with pytest.raises(openf1.OpenF1Error, match="не удалось подключиться"):
         RealClient().get("sessions", "year=2025")
+
+
+def test_tracks_without_telemetry_once_per_second_skipping_off_track():
+    from apps.f1data.tracks import per_second
+    assert per_second([(T0, 0, 0)]) is None
+    start, xs, ys = per_second([(T0 + timedelta(seconds=2), 20, 0), (T0, 0, 10)])  # порядок не важен
+    assert (start, xs, ys) == (T0, [0, 10, 20], [10, 5, 0])
+    loc = [{"driver_number": 4, "date": iso(i), "x": i * 10, "y": 7} for i in range(5)] + [{"driver_number": 4, "date": iso(5), "x": 0, "y": 0}]
+    c, calls = fake({"location": loc})
+    (abbr, start, xs, _), = openf1.tracks(c, 21, [("NOR", 1, 4, T0, T0 + timedelta(seconds=6))], lambda t: None)
+    assert (abbr, start, xs) == ("NOR", T0, [0, 10, 20, 30, 40]) and [x[0] for x in calls] == ["location"]

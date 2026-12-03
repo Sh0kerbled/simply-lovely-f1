@@ -6,13 +6,13 @@ import { KIND } from '../data/kinds'
 import { p2, useLoad, useReducedMotion } from '../hooks'
 import { useLang, useT, type Dict } from '../i18n'
 import { Link } from '../router'
-import { at, demoRace, fromApi, standings, timeAt, type Ev } from '../telemetry/replay'
+import { at, demoRace, fromApi, standings, timeAt, where, type Ev } from '../telemetry/replay'
 
 const T: Dict<{
   kicker: string; title: string; gp: string; other: string; player: string; lap: string; time: string; running: string; flag: string; tower: string; mapA: string
   pos: string; gap: string; final: string; pick: string; leader: string; out: string; lapD: (n: number) => string; sec: string
   seekA: string; speedA: string; play: string; pause: string; events: string; eventsS: string; start: string; finish: (n: string) => string; dnf: (n: string) => string; note: string
-  noteReal: string; round: string; year: string; race: string; pits: string; tyre: string; tyres: Record<string, string>; loading: string; failed: string
+  noteReal: string; noteXY: string; round: string; year: string; race: string; pits: string; tyre: string; tyres: Record<string, string>; loading: string; failed: string
 }> = {
   ru: { kicker: 'Раунд 22 · 29 ноября 2026', title: 'Повтор гонки', gp: 'Гран-при Катара', other: 'Другие гонки', player: 'Проигрыватель повтора',
     lap: 'Круг', time: 'Время', running: 'В гонке', flag: 'Финиш', tower: 'Позиции', mapA: 'Схема трассы с позициями болидов',
@@ -21,6 +21,7 @@ const T: Dict<{
     events: 'События гонки', eventsS: 'Нажмите на событие, чтобы перемотать повтор к нему', start: 'Старт гонки', finish: (n) => 'Финиш — победа: ' + n, dnf: (n) => 'Сход: ' + n,
     note: 'Демо: порядок и отставания на финише — официальный протокол Катара 2026, позиции по ходу гонки смоделированы на условной трассе. Загрузите гонку в админке («Данные F1»), и здесь будет она.',
     noteReal: 'Позиции и отставания посчитаны по времени начала и длительности кругов (OpenF1 / FastF1). Точка на карте — доля пройденного круга, положение примерное.',
+    noteXY: 'Позиции и отставания посчитаны по времени начала и длительности кругов, точки на карте — реальные координаты болидов (раз в секунду, OpenF1 / FastF1).',
     round: 'Раунд', year: 'Сезон', race: 'Гонка', pits: 'Пит-стопы', tyre: 'Шины', tyres: { S: 'Мягкие', M: 'Средние', H: 'Жёсткие', I: 'Промежуточные', W: 'Дождевые' }, loading: 'Загружаю…', failed: 'Не удалось получить данные гонки. Попробуйте обновить страницу.' },
   kz: { kicker: '22-раунд · 29 қараша 2026', title: 'Жарыс қайталауы', gp: 'Катар Гран-приі', other: 'Басқа жарыстар', player: 'Қайталау ойнатқышы',
     lap: 'Айналым', time: 'Уақыт', running: 'Жарыста', flag: 'Мәре', tower: 'Позициялар', mapA: 'Болидтер позициясы бар трасса сызбасы',
@@ -29,6 +30,7 @@ const T: Dict<{
     events: 'Жарыс оқиғалары', eventsS: 'Қайталауды оқиғаға айналдыру үшін басыңыз', start: 'Жарыс басталды', finish: (n) => 'Мәре — жеңімпаз: ' + n, dnf: (n) => 'Шықты: ' + n,
     note: 'Демо: мәредегі тәртіп пен артта қалу — Катар 2026 ресми хаттамасы, жарыс барысындағы позициялар шартты трассада модельденген. Жарысты әкімшілікте жүктеңіз («F1 деректері»), сонда осында сол көрсетіледі.',
     noteReal: 'Позициялар мен артта қалу айналымдардың басталу уақыты мен ұзақтығы бойынша есептелген (OpenF1 / FastF1). Картадағы нүкте — айналымның өтілген үлесі, орны шамамен.',
+    noteXY: 'Позициялар мен артта қалу айналымдардың басталу уақыты мен ұзақтығы бойынша есептелген, картадағы нүктелер — болидтердің нақты координаттары (секундына бір рет, OpenF1 / FastF1).',
     round: 'Раунд', year: 'Маусым', race: 'Жарыс', pits: 'Пит-стоптар', tyre: 'Шиналар', tyres: { S: 'Жұмсақ', M: 'Орташа', H: 'Қатты', I: 'Аралық', W: 'Жаңбырлы' }, loading: 'Жүктелуде…', failed: 'Жарыс деректерін алу мүмкін болмады. Бетті жаңартып көріңіз.' },
   en: { kicker: 'Round 22 · 29 November 2026', title: 'Race replay', gp: 'Qatar Grand Prix', other: 'Other races', player: 'Replay player',
     lap: 'Lap', time: 'Time', running: 'Running', flag: 'Chequered flag', tower: 'Positions', mapA: 'Track map with car positions',
@@ -37,6 +39,7 @@ const T: Dict<{
     events: 'Race events', eventsS: 'Click an event to jump the replay to it', start: 'Lights out', finish: (n) => 'Finish — ' + n + ' wins', dnf: (n) => 'Retired: ' + n,
     note: 'Demo: finishing order and gaps follow the official Qatar 2026 classification; in-race positions are modelled on a stand-in track. Load a race in the admin (“F1 data”) and it will show here.',
     noteReal: 'Positions and gaps are computed from lap start times and durations (OpenF1 / FastF1). A dot on the map is the share of the lap completed, so its spot is approximate.',
+    noteXY: 'Positions and gaps are computed from lap start times and durations; dots on the map are the cars’ real coordinates (once per second, OpenF1 / FastF1).',
     round: 'Round', year: 'Season', race: 'Race', pits: 'Pit stops', tyre: 'Tyres', tyres: { S: 'Soft', M: 'Medium', H: 'Hard', I: 'Intermediate', W: 'Wet' }, loading: 'Loading…', failed: 'Could not load the race. Try refreshing the page.' },
 }
 
@@ -112,7 +115,7 @@ export default function Replay() {
     return '+' + Math.max(0, t - timeAt(CARS[lead.i], o.p)).toFixed(1) + L.sec // сколько секунд назад лидер был в этой точке
   }
 
-  const fo = order.find((o) => o.i === focus) ?? order[0], fk = posOf.get(fo.i)!, fc = CARS[fo.i], fxy = at(S, fo.p)
+  const fo = order.find((o) => o.i === focus) ?? order[0], fk = posOf.get(fo.i)!, fc = CARS[fo.i], fxy = where(fc, t) ?? at(S, fo.p)
   const fLap = Math.min(LAPS, Math.max(1, Math.ceil(fo.p)))
   const fTyre = fc.tyres[fLap - 1]
   const secs = Math.floor(t)
@@ -179,7 +182,7 @@ export default function Replay() {
                   <line {...SF} stroke="#F2F2F0" strokeWidth="4" strokeDasharray="3 3" />
                 </svg>
                 {order.map((o) => {
-                  const [x, y] = at(S, o.p), on = focus === o.i
+                  const [x, y] = where(CARS[o.i], t) ?? at(S, o.p), on = focus === o.i
                   return <span key={o.i} aria-hidden="true" style={{ position: 'absolute', left: pct(x, 960), top: pct(y, 580), width: on ? 18 : 12, height: on ? 18 : 12, transform: 'translate(-50%,-50%)', borderRadius: '50%', background: CARS[o.i].color, boxShadow: '0 0 0 3px #0F1012' + (on ? ',0 0 0 6px rgba(242,242,240,.25)' : ''), zIndex: on ? 20 : 2, opacity: o.out ? 0.25 : 1 }} />
                 })}
                 <span aria-hidden="true" style={{ position: 'absolute', left: pct(fxy[0], 960), top: pct(fxy[1], 580), transform: 'translate(14px,-140%)', background: 'var(--text)', color: 'var(--bg)', font: '500 12px var(--font)', padding: '4px 8px', borderRadius: 6, zIndex: 30 }}>{fc.code}</span>
@@ -242,7 +245,7 @@ export default function Replay() {
             ))}
           </div>
         </section>
-        <p style={{ margin: '32px 0 0', fontSize: 12, color: 'var(--text3)' }}>{real ? L.noteReal : L.note}</p>
+        <p style={{ margin: '32px 0 0', fontSize: 12, color: 'var(--text3)' }}>{!real ? L.note : CARS.some((c) => c.xy) ? L.noteXY : L.noteReal}</p>
       </main>
       <Footer wide short />
     </div>

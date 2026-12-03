@@ -32,9 +32,17 @@ function stints(laps: F1Lap[]): Stint[] {
 
 /** Координаты трассы (1/10 м) → поле карточки 960×580 с отступом, ось Y вверх. */
 export function fit(px: number[], py: number[]): [number, number][] {
-  const x0 = Math.min(...px), y0 = Math.min(...py), w = Math.max(...px) - x0 || 1, h = Math.max(...py) - y0 || 1
+  const f = fitter(px, py)
+  return px.map((x, i) => f(x, py[i]))
+}
+
+/** То же преобразование, но функцией: чтобы перевести другие точки в ту же систему (траектории болидов). */
+export function fitter(px: number[], py: number[]) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (let i = 0; i < px.length; i++) { x0 = Math.min(x0, px[i]); x1 = Math.max(x1, px[i]); y0 = Math.min(y0, py[i]); y1 = Math.max(y1, py[i]) }
+  const w = x1 - x0 || 1, h = y1 - y0 || 1
   const k = Math.min(880 / w, 500 / h), ox = (960 - w * k) / 2, oy = (580 - h * k) / 2
-  return px.map((x, i) => [ox + (x - x0) * k, oy + (h - (py[i] - y0)) * k])
+  return (x: number, y: number): [number, number] => [ox + (x - x0) * k, oy + (h - (y - y0)) * k]
 }
 
 /** null — нет координат трассы ни у одного из кругов (карта и дистанция без них не строятся). */

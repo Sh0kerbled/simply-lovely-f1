@@ -70,3 +70,17 @@ def test_replay(client):
     t.data |= {"x": list(range(len(t.data["d"]))), "y": list(range(len(t.data["d"])))}
     t.save()
     assert set(client.get(f"/api/f1/sessions/{s.id}/replay/").json()["outline"]) == {"x", "y", "t"}
+
+
+def test_replay_track_is_on_race_timeline(client):
+    from datetime import timedelta
+
+    from apps.f1data.models import CarTrack, Driver, Lap
+    s = loaded_race()
+    t0 = s.starts_at
+    for lap in Lap.objects.filter(session=s):  # начало кругов: NOR и PIA стартуют одновременно
+        lap.started_at = t0 + timedelta(seconds=91 * (lap.number - 1))
+        lap.save()
+    CarTrack.objects.create(session=s, driver=Driver.objects.get(abbr="NOR"), start=t0 + timedelta(seconds=5), data={"x": [1, 2], "y": [3, 4]})
+    cars = {c["abbr"]: c for c in client.get(f"/api/f1/sessions/{s.id}/replay/").json()["cars"]}
+    assert cars["NOR"]["xy"] == {"s": 5.0, "x": [1, 2], "y": [3, 4]} and cars["PIA"]["xy"] is None

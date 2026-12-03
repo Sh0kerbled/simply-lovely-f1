@@ -5,6 +5,7 @@ Event (год, этап) ──< Session (FP1|FP2|FP3|SQ|S|Q|R, status, step, er
                          ├──< Result (пилот, команда, позиция, сетка, очки, время, Q1–Q3)
                          └──< Lap (пилот, номер, время, started_at — начало круга UTC, секторы, шина, pit, deleted)
                                   └── LapTelemetry (JSON-блок: d, t, v, th, br, g, rpm, drs, x, y)
+                └──< CarTrack (пилот, start, data {x[], y[]} — координаты раз в секунду; только гонка и спринт)
 Driver (abbr, номер, имя, страна, photo)  — общий для всех сезонов
 SourceSettings (одна строка): calendar / results / telemetry = auto | fastf1 | openf1
 ```

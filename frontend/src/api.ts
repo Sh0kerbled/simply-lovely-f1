@@ -63,7 +63,10 @@ export interface F1Lap { n: number; t: number | null; s: (number | null)[]; comp
 export interface F1Block { d: number[]; t: number[]; v: number[]; th: number[]; br: number[]; g: number[]; rpm: number[]; drs: number[]; x?: number[]; y?: number[] }
 export interface F1LapTelemetry { lap: { n: number; t: number | null; s: (number | null)[] }; data: F1Block }
 
-export interface F1ReplayCar extends F1Driver { position: number | null; status: string; out: boolean; b: number[]; pits: number[]; tyres: string }
+export interface F1ReplayCar extends F1Driver {
+  position: number | null; status: string; out: boolean; b: number[]; pits: number[]; tyres: string
+  xy: { s: number; x: number[]; y: number[] } | null // траектория: s — секунда гонки первой точки, дальше по точке в секунду
+}
 export interface F1Replay extends Omit<F1CalSession, 'loaded'> {
   event: F1SessionData['event']; laps: number; cars: F1ReplayCar[]; outline: { x: number[]; y: number[]; t: number[] } | null
 }

@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from apps.f1data import openf1, services
-from apps.f1data.models import Event, Lap, LapTelemetry, Result, Session, SourceSettings
+from apps.f1data.models import CarTrack, Event, Lap, LapTelemetry, Result, Session, SourceSettings
 from apps.f1data.services import IngestError
 from apps.f1data.tests.test_openf1 import LAPS, MEETINGS, SESSIONS, STINTS, T0, core_data, fake, iso
 
@@ -55,6 +55,8 @@ def test_session_from_openf1_saves_results_laps_telemetry_and_sources(monkeypatc
     assert Result.objects.filter(session=s).count() == 3 and Lap.objects.filter(session=s).count() == 4
     assert LapTelemetry.objects.count() == 3  # круги NOR 1–3; у PIA круг без времени
     assert LapTelemetry.objects.first().data["v"][0] == 300
+    t = CarTrack.objects.get(session=s)  # траектория из тех же координат, без лишних запросов
+    assert t.driver.abbr == "NOR" and t.start == T0 and t.data["x"][:2] == [1, 4]  # точка (0, 0) отброшена; 1 с ≈ 3,7 отсчёта по 0,27 с
 
 
 def test_openf1_error_is_saved_as_plain_text(monkeypatch):
@@ -74,6 +76,9 @@ def test_mixed_sources_results_from_openf1_telemetry_from_fastf1(monkeypatch):
     class FakeFastF1:
         def __init__(self, session, telemetry, step):
             assert telemetry  # FastF1 просят грузить телеметрию, раз она оттуда
+
+        def tracks(self):
+            return []
 
         def telemetry(self):
             return iter([("NOR", 1, {"d": [0], "t": [0], "v": [111], "th": [0], "br": [0], "g": [1], "rpm": [0], "drs": [0], "x": [0], "y": [0]})])

@@ -17,6 +17,7 @@ from datetime import UTC, datetime, timedelta
 
 from .errors import IngestError
 from .kinds import KINDS
+from .tracks import per_second
 
 BASE = "https://api.openf1.org/v1/"
 MIN_INTERVAL = 2.0  # сек между запросами: бесплатный доступ — не больше 30 запросов в минуту
@@ -189,8 +190,11 @@ def _laps(c: Client, key: int, abbr: dict) -> tuple[list[dict], list[tuple]]:
 
 # ---------- телеметрия ----------
 
-def telemetry(c: Client, key: int, windows: list[tuple], step: Callable[[str], None]) -> Iterator[tuple[str, int, dict]]:
-    """Круг за кругом: (код пилота, номер круга, блок как у transform.telemetry_block). По одному пилоту в памяти."""
+def telemetry(c: Client, key: int, windows: list[tuple], step: Callable[[str], None], tracks: list | None = None) -> Iterator[tuple[str, int, dict]]:
+    """Круг за кругом: (код пилота, номер круга, блок как у transform.telemetry_block). По одному пилоту в памяти.
+
+    tracks — если передан, туда же складываются траектории пилотов (координаты уже скачаны, лишних запросов нет).
+    """
     by_driver = defaultdict(list)
     for w in windows:
         by_driver[w[2]].append(w)
@@ -200,10 +204,30 @@ def telemetry(c: Client, key: int, windows: list[tuple], step: Callable[[str], N
         car = _chunks(c, "car_data", key, n, first, last)
         loc = _chunks(c, "location", key, n, first, last)
         car_t, loc_t = [s["_t"] for s in car], [s["_t"] for s in loc]
+        if tracks is not None:
+            _add_track(tracks, laps[0][0], loc)
         for abbr, num, _, start, end in laps:
             block = _block(car[bisect.bisect_left(car_t, start):bisect.bisect_left(car_t, end)], loc, loc_t)
             if block:
                 yield abbr, num, block
+
+
+def tracks(c: Client, key: int, windows: list[tuple], step: Callable[[str], None]) -> list:
+    """Только траектории (без телеметрии): координаты каждого пилота за всю гонку → раз в секунду."""
+    by_driver = defaultdict(list)
+    for w in windows:
+        by_driver[w[2]].append(w)
+    out: list = []
+    for i, (n, laps) in enumerate(by_driver.items(), 1):
+        step(f"OpenF1: траектория {laps[0][0]} ({i} из {len(by_driver)})")
+        _add_track(out, laps[0][0], _chunks(c, "location", key, n, min(w[3] for w in laps), max(w[4] for w in laps)))
+    return out
+
+
+def _add_track(out: list, abbr: str, loc: list[dict]) -> None:
+    t = per_second([(s["_t"], s["x"], s["y"]) for s in loc if s.get("x") or s.get("y")])  # (0, 0) — болид не на трассе
+    if t:
+        out.append((abbr, *t))
 
 
 def _chunks(c: Client, endpoint: str, key: int, n: int, first: datetime, last: datetime) -> list[dict]:

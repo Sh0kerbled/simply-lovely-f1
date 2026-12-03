@@ -127,6 +127,18 @@ class Lap(models.Model):
         constraints = [models.UniqueConstraint(fields=["session", "driver", "number"], name="f1_lap_session_driver_num_uniq")]
 
 
+class CarTrack(models.Model):
+    """Траектория болида в гонке/спринте: координаты раз в секунду начиная со `start` (те же единицы, что x/y телеметрии)."""
+
+    session = models.ForeignKey(Session, on_delete=models.CASCADE, related_name="tracks")
+    driver = models.ForeignKey(Driver, on_delete=models.PROTECT, related_name="tracks")
+    start = models.DateTimeField()
+    data = models.JSONField()  # {"x": [...], "y": [...]}
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["session", "driver"], name="f1_track_session_driver_uniq")]
+
+
 class LapTelemetry(models.Model):
     """Телеметрия одного круга одним блоком: массивы одинаковой длины. Строк в БД в ~700 раз меньше, чем по точке.
 
