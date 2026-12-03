@@ -11,23 +11,23 @@ import { Link } from '../router'
 const T: Dict<{
   kicker: string; podium: string; winner: string; photoA: string; m: string[]; pts: string
   tl1: string; tl: string; classT: string; classS: string; pos: string; driver: string; team: string; laps: string; gap: string
-  lap1: string; lapN: string; dnf: string; sec: string; source: string; toCal: string; toTel: string
+  lap1: string; lapN: string; dnf: string; sec: string; source: string; toCal: string; toTel: string; toRep: string
   year: string; gp: string; session: string; loading: string; empty: string; failed: string; best: string; pole: string; field: string
 }> = {
   ru: { kicker: 'Раунд', podium: 'Подиум', winner: 'Победитель', photoA: 'Фото пилота',
     m: ['Время победителя', 'Кругов', 'Финишировали', 'Сходы'], pts: 'Очки', tl1: 'Время гонки', tl: 'Отставание',
     classT: 'Остальные пилоты', classS: 'Позиции с 4-й', pos: 'Поз.', driver: 'Пилот', team: 'Команда', laps: 'Круги', gap: 'Отставание',
-    lap1: '+1 круг', lapN: '+{n} кр.', dnf: 'Сход', sec: ' с', source: 'Данные: OpenF1 и FastF1 — неофициальные источники, возможны расхождения с протоколом.', toCal: 'Все этапы сезона', toTel: 'Телеметрия сессии',
+    lap1: '+1 круг', lapN: '+{n} кр.', dnf: 'Сход', sec: ' с', source: 'Данные: OpenF1 и FastF1 — неофициальные источники, возможны расхождения с протоколом.', toCal: 'Все этапы сезона', toTel: 'Телеметрия сессии', toRep: 'Повтор гонки',
     year: 'Сезон', gp: 'Гран-при', session: 'Сессия', loading: 'Загружаю…', empty: 'В базе пока нет загруженных результатов. Загрузите сессию в админке: «Данные F1».', failed: 'Не удалось получить результаты. Попробуйте обновить страницу.', best: 'Лучшее время', pole: 'Поул', field: 'Участников' },
   kz: { kicker: 'Раунд', podium: 'Подиум', winner: 'Жеңімпаз', photoA: 'Пилот суреті',
     m: ['Жеңімпаз уақыты', 'Айналым', 'Мәреге жетті', 'Шығып қалды'], pts: 'Ұпай', tl1: 'Жарыс уақыты', tl: 'Артта қалу',
     classT: 'Қалған пилоттар', classS: '4-орыннан бастап', pos: 'Поз.', driver: 'Пилот', team: 'Команда', laps: 'Айналым', gap: 'Артта қалу',
-    lap1: '+1 айналым', lapN: '+{n} айн.', dnf: 'Шықты', sec: ' с', source: 'Деректер: OpenF1 және FastF1 — бейресми көздер, хаттамадан айырмашылық болуы мүмкін.', toCal: 'Маусымның барлық кезеңдері', toTel: 'Сессия телеметриясы',
+    lap1: '+1 айналым', lapN: '+{n} айн.', dnf: 'Шықты', sec: ' с', source: 'Деректер: OpenF1 және FastF1 — бейресми көздер, хаттамадан айырмашылық болуы мүмкін.', toCal: 'Маусымның барлық кезеңдері', toTel: 'Сессия телеметриясы', toRep: 'Жарыс қайталауы',
     year: 'Маусым', gp: 'Гран-при', session: 'Сессия', loading: 'Жүктелуде…', empty: 'Базада жүктелген нәтижелер әлі жоқ. Сессияны әкімшілікте жүктеңіз: «F1 деректері».', failed: 'Нәтижелерді алу мүмкін болмады. Бетті жаңартып көріңіз.', best: 'Үздік уақыт', pole: 'Поул', field: 'Қатысушы' },
   en: { kicker: 'Round', podium: 'Podium', winner: 'Winner', photoA: 'Photo of',
     m: ['Winning time', 'Laps', 'Finishers', 'Retirements'], pts: 'Points', tl1: 'Race time', tl: 'Gap',
     classT: 'Rest of the field', classS: 'From 4th place', pos: 'Pos', driver: 'Driver', team: 'Team', laps: 'Laps', gap: 'Gap',
-    lap1: '+1 lap', lapN: '+{n} laps', dnf: 'DNF', sec: 's', source: 'Data: OpenF1 and FastF1 — unofficial sources, may differ from the official classification.', toCal: 'All rounds of the season', toTel: 'Session telemetry',
+    lap1: '+1 lap', lapN: '+{n} laps', dnf: 'DNF', sec: 's', source: 'Data: OpenF1 and FastF1 — unofficial sources, may differ from the official classification.', toCal: 'All rounds of the season', toTel: 'Session telemetry', toRep: 'Race replay',
     year: 'Season', gp: 'Grand Prix', session: 'Session', loading: 'Loading…', empty: 'No results loaded yet. Load a session in the admin: “F1 data”.', failed: 'Could not load the results. Try refreshing the page.', best: 'Best time', pole: 'Pole', field: 'Drivers' },
 }
 
@@ -225,6 +225,7 @@ export default function Results() {
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 16, marginTop: 28 }}>
             <span style={{ fontSize: 12, color: 'var(--text3)' }}>{L.source}</span>
             <span style={{ display: 'flex', gap: 28 }}>
+              {race && <Link className="u" href={'/replays?s=' + data.id} style={{ fontSize: 14, fontWeight: 500 }}>{L.toRep} →</Link>}
               {data.telemetry && <Link className="u" href={'/telemetry?s=' + data.id} style={{ fontSize: 14, fontWeight: 500 }}>{L.toTel} →</Link>}
               <Link className="u" href={'/calendar?year=' + data.event.year} style={{ fontSize: 14, fontWeight: 500 }}>{L.toCal} →</Link>
             </span>

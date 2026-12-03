@@ -45,3 +45,28 @@ def test_not_loaded_session_and_missing_lap_are_404(client):
     s = loaded_race()
     assert client.get(f"/api/f1/sessions/{s.id}/telemetry/?driver=NOR&lap=99").status_code == 404
     assert client.get(f"/api/f1/sessions/{s.id}/telemetry/?driver=NOR&lap=x").status_code == 404
+
+
+def test_bounds_fill_gaps():
+    from apps.f1data.api import bounds
+    # начало есть у всех кругов, первый круг — по длительности, а не по началу
+    assert bounds([(1, 0.0, 95.0), (2, 100.0, 90.0), (3, 190.0, 91.0)]) == [5.0, 100.0, 190.0, 281.0]
+    # нет начала второго круга и длительности третьего: вперёд от первого, конец — шагом типичного круга
+    assert bounds([(1, None, 100.0), (2, None, 90.0), (3, 200.0, None)]) == [10.0, 110.0, 200.0, 295.0]
+    assert bounds([(1, None, None)]) == []
+    assert bounds([(1, None, 90.0), (2, None, 91.0)]) == [0.0, 90.0, 181.0]
+    b = bounds([(1, 0.0, None), (3, 200.0, 100.0)])  # круг 2 пропущен совсем — между известными линейно
+    assert b == [0.0, 100.0, 200.0, 300.0]
+
+
+def test_replay(client):
+    s = loaded_race()
+    r = client.get(f"/api/f1/sessions/{s.id}/replay/").json()
+    nor = r["cars"][0]
+    assert nor["abbr"] == "NOR" and len(nor["b"]) == r["laps"] + 1 and nor["b"][0] == 0
+    assert nor["b"] == sorted(nor["b"]) and nor["tyres"] == "SS" and r["outline"] is None  # в фикстуре нет координат
+    from apps.f1data.models import LapTelemetry
+    t = LapTelemetry.objects.filter(lap__session=s).first()
+    t.data |= {"x": list(range(len(t.data["d"]))), "y": list(range(len(t.data["d"])))}
+    t.save()
+    assert set(client.get(f"/api/f1/sessions/{s.id}/replay/").json()["outline"]) == {"x", "y", "t"}

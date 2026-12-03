@@ -19,7 +19,7 @@ from .errors import IngestError
 from .kinds import KINDS
 
 BASE = "https://api.openf1.org/v1/"
-MIN_INTERVAL = 0.4  # сек между запросами: бесплатный доступ ограничен (порядка 3 запросов в секунду)
+MIN_INTERVAL = 2.0  # сек между запросами: бесплатный доступ — не больше 30 запросов в минуту
 RETRIES = 4
 WINDOW = timedelta(minutes=30)  # телеметрия качается кусками по 30 минут, чтобы ответы не были огромными
 _FILTER = re.compile(r"^(\w+)(>=|<=|=|>|<)(.*)$")
@@ -174,7 +174,7 @@ def _laps(c: Client, key: int, abbr: dict) -> tuple[list[dict], list[tuple]]:
         if personal:
             best[n] = dur
         rows.append({
-            "abbr": abbr[n], "number": num, "time_ms": _ms(dur),
+            "abbr": abbr[n], "number": num, "time_ms": _ms(dur), "started_at": _dt(lap["date_start"]) if lap.get("date_start") else None,
             "s1_ms": _ms(lap.get("duration_sector_1")), "s2_ms": _ms(lap.get("duration_sector_2")), "s3_ms": _ms(lap.get("duration_sector_3")),
             "compound": compound, "tyre_life": age, "stint": stint, "position": None,
             "pit_in": pit_in, "pit_out": pit_out, "personal_best": personal, "deleted": False, "accurate": dur is not None and not (pit_in or pit_out),

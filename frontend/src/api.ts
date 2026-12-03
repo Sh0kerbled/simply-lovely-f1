@@ -63,11 +63,17 @@ export interface F1Lap { n: number; t: number | null; s: (number | null)[]; comp
 export interface F1Block { d: number[]; t: number[]; v: number[]; th: number[]; br: number[]; g: number[]; rpm: number[]; drs: number[]; x?: number[]; y?: number[] }
 export interface F1LapTelemetry { lap: { n: number; t: number | null; s: (number | null)[] }; data: F1Block }
 
+export interface F1ReplayCar extends F1Driver { position: number | null; status: string; out: boolean; b: number[]; pits: number[]; tyres: string }
+export interface F1Replay extends Omit<F1CalSession, 'loaded'> {
+  event: F1SessionData['event']; laps: number; cars: F1ReplayCar[]; outline: { x: number[]; y: number[]; t: number[] } | null
+}
+
 export const f1 = {
   years: () => request<{ years: number[]; loaded: number[]; telemetry: number[] }>('/api/f1/years/'),
   calendar: (year?: number) => request<{ year: number | null; events: F1Event[] }>('/api/f1/calendar/' + (year ? '?year=' + year : '')),
   session: (id: number) => request<F1SessionData>(`/api/f1/sessions/${id}/`),
   laps: (id: number, driver: string) => request<{ laps: F1Lap[] }>(`/api/f1/sessions/${id}/laps/?driver=${encodeURIComponent(driver)}`),
+  replay: (id: number) => request<F1Replay>(`/api/f1/sessions/${id}/replay/`),
   telemetry: (id: number, driver: string, lap?: number) =>
     request<F1LapTelemetry>(`/api/f1/sessions/${id}/telemetry/?driver=${encodeURIComponent(driver)}${lap ? '&lap=' + lap : ''}`),
 }

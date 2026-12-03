@@ -21,6 +21,12 @@ def ms(v) -> int | None:
     return None if v is None else int(round(v.total_seconds() * 1000))
 
 
+def utc(v):
+    """pandas Timestamp (FastF1 отдаёт UTC без зоны) → datetime с зоной UTC."""
+    v = clean(v)
+    return None if v is None else v.to_pydatetime().replace(tzinfo=UTC)
+
+
 def num(v) -> int | None:
     v = clean(v)
     return None if v is None else int(v)
@@ -92,6 +98,7 @@ def lap_rows(df) -> list[dict]:
             "abbr": text(r["Driver"]),
             "number": n,
             "time_ms": ms(r.get("LapTime")),
+            "started_at": utc(r.get("LapStartDate")),
             "s1_ms": ms(r.get("Sector1Time")),
             "s2_ms": ms(r.get("Sector2Time")),
             "s3_ms": ms(r.get("Sector3Time")),

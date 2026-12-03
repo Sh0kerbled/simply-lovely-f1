@@ -108,6 +108,7 @@ class Lap(models.Model):
     driver = models.ForeignKey(Driver, on_delete=models.PROTECT, related_name="laps")
     number = models.PositiveSmallIntegerField()
     time_ms = models.IntegerField(null=True, blank=True)
+    started_at = models.DateTimeField(null=True, blank=True)  # начало круга (UTC): ставит всех пилотов на одну шкалу времени в повторе
     s1_ms = models.IntegerField(null=True, blank=True)
     s2_ms = models.IntegerField(null=True, blank=True)
     s3_ms = models.IntegerField(null=True, blank=True)

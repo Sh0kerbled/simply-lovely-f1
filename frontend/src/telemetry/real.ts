@@ -30,6 +30,13 @@ function stints(laps: F1Lap[]): Stint[] {
   return out
 }
 
+/** Координаты трассы (1/10 м) → поле карточки 960×580 с отступом, ось Y вверх. */
+export function fit(px: number[], py: number[]): [number, number][] {
+  const x0 = Math.min(...px), y0 = Math.min(...py), w = Math.max(...px) - x0 || 1, h = Math.max(...py) - y0 || 1
+  const k = Math.min(880 / w, 500 / h), ox = (960 - w * k) / 2, oy = (580 - h * k) / 2
+  return px.map((x, i) => [ox + (x - x0) * k, oy + (h - (py[i] - y0)) * k])
+}
+
 /** null — нет координат трассы ни у одного из кругов (карта и дистанция без них не строятся). */
 export function fromApi(a: Side, b: Side, nLaps: number): Demo | null {
   const xs = a.tel.data.x && a.tel.data.y ? a.tel.data : b.tel.data
@@ -53,9 +60,7 @@ export function fromApi(a: Side, b: Side, nLaps: number): Demo | null {
   // трасса: координаты в 1/10 м → поле карточки 960×580 с отступом, ось Y вверх
   const xd = xs === a.tel.data ? da : db
   const px = grid.map((x) => at(xd, xs.x!, x)), py = grid.map((x) => at(xd, xs.y!, x))
-  const x0 = Math.min(...px), y0 = Math.min(...py), w = Math.max(...px) - x0 || 1, h = Math.max(...py) - y0 || 1
-  const k = Math.min(880 / w, 500 / h), ox = (960 - w * k) / 2, oy = (580 - h * k) / 2
-  const S = px.map((x, i): [number, number] => [ox + (x - x0) * k, oy + (h - (py[i] - y0)) * k])
+  const S = fit(px, py)
 
   const lapTimes = (laps: F1Lap[]) => Array.from({ length: nLaps }, (_, i) => { const l = laps.find((x) => x.n === i + 1); return l?.t != null ? l.t / 1000 : null })
   return compose({
